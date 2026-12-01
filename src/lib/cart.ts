@@ -2,8 +2,11 @@ import "server-only";
 import { cookies } from "next/headers";
 import { AdminError } from "@/lib/admin-error";
 import {
+  ORIGINAL_LINE_ID,
   availablePrints,
   dollarsToCents,
+  formatDimensions,
+  originalForSale,
   printOfferKind,
   printShipsRolled,
 } from "@/lib/artwork";
@@ -67,6 +70,39 @@ export async function resolveCart(lines: CartLine[]): Promise<ResolvedCart> {
 
   for (const line of lines) {
     const artwork = artworks.find((item) => item.slug === line.artworkSlug);
+
+    if (line.printId === ORIGINAL_LINE_ID) {
+      const unitPriceCents = artwork ? dollarsToCents(artwork.originalPrice ?? 0) : 0;
+
+      if (
+        !artwork ||
+        !originalForSale(artwork) ||
+        line.quantity !== 1 ||
+        !Number.isInteger(unitPriceCents) ||
+        unitPriceCents <= 0
+      ) {
+        missing.push(line);
+        continue;
+      }
+
+      resolved.push({
+        artworkSlug: artwork.slug,
+        artworkTitle: artwork.title.slice(0, 200),
+        printId: ORIGINAL_LINE_ID,
+        size: formatDimensions(artwork),
+        quantity: 1,
+        unitPriceCents,
+        lineTotalCents: unitPriceCents,
+        kind: "original",
+        estimatedShipWindow: "",
+        shipsRolled: false,
+        longerInches: null,
+        shorterInches: null,
+        ownShippingCents: artwork.originalShippingCents,
+      });
+      continue;
+    }
+
     const kind = artwork ? printOfferKind(artwork) : null;
     const print = artwork
       ? availablePrints(artwork).find((item) => item.id === line.printId)
@@ -112,12 +148,18 @@ export async function addCartLine(formData: FormData) {
     throw new AdminError("Choose a print and a quantity from 1 to 10.");
   }
 
+  const original = printId === ORIGINAL_LINE_ID;
+  if (original && quantity !== 1) {
+    throw new AdminError("An original has a quantity of one.");
+  }
+
   const lines = await readCart();
   const existing = lines.find(
     (line) => line.artworkSlug === artworkSlug && line.printId === printId,
   );
 
   if (existing) {
+    if (original) throw new AdminError("That original is already in your cart.");
     if (existing.quantity >= MAX_QUANTITY) {
       throw new AdminError("That print is already at the maximum quantity.");
     }
@@ -125,7 +167,7 @@ export async function addCartLine(formData: FormData) {
   } else if (lines.length >= MAX_LINES) {
     throw new AdminError("The cart can hold 12 print sizes.");
   } else {
-    lines.push({ artworkSlug, printId, quantity });
+    lines.push({ artworkSlug, printId, quantity: original ? 1 : quantity });
   }
 
   const resolved = await resolveCart(lines);
@@ -133,7 +175,9 @@ export async function addCartLine(formData: FormData) {
     (line) => line.artworkSlug === artworkSlug && line.printId === printId,
   );
 
-  if (!added) throw new AdminError("That print is not available.");
+  if (!added) {
+    throw new AdminError(original ? "That original is not available." : "That print is not available.");
+  }
 
   await writeCart(
     lines.filter(
@@ -158,7 +202,10 @@ export async function updateCartLine(formData: FormData) {
   );
 
   if (!existing) throw new AdminError("That print is no longer in the cart.");
-  existing.quantity = quantity;
+  if (printId === ORIGINAL_LINE_ID && quantity !== 1) {
+    throw new AdminError("An original has a quantity of one.");
+  }
+  existing.quantity = printId === ORIGINAL_LINE_ID ? 1 : quantity;
   await writeCart(lines);
 }
 

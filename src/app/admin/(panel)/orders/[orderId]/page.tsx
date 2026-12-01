@@ -15,9 +15,8 @@ import {
   type OrderPackage,
 } from "@/lib/order-packages";
 import { confirmationNoticeKey, shipmentNoticeKey } from "@/lib/order-email";
-import type { EmailNotice, PackageTracking } from "@/lib/order-status";
+import { lineItemLabel, lineOfferLabel, type EmailNotice, type PackageTracking } from "@/lib/order-status";
 import { getPaidOrder } from "@/lib/orders";
-import { formatPrintChoice } from "@/lib/print-type";
 import { isTestOrder } from "@/lib/sales";
 import { packageRates } from "@/lib/shipping-rate";
 
@@ -220,9 +219,11 @@ function PackageCard({
 }) {
   const timing = tracking
     ? null
-    : item.fulfillment === "pack"
-      ? "Ready to ship"
-      : item.shipWindow || "Ship window not set";
+    : item.lines.every((line) => line.kind === "original")
+      ? "Ships in its own package"
+      : item.fulfillment === "pack"
+        ? "Ready to ship"
+        : item.shipWindow || "Ship window not set";
 
   return (
     <li className="min-w-0 border border-line px-4 py-4">
@@ -233,9 +234,9 @@ function PackageCard({
           <li key={`${line.artworkSlug}-${line.printId}-${line.quantity}`}>
             <p>{line.artworkTitle}</p>
             <p>
-              {formatPrintChoice(line.printType, line.size)} · Qty {line.quantity}
+              {lineItemLabel(line)} · Qty {line.quantity}
             </p>
-            <p>{line.kind === "in-stock" ? "Prints available" : "Open for pre-order"}</p>
+            <p>{lineOfferLabel(line)}</p>
             <p className="tabular-nums">
               {formatPrice((line.unitPriceCents * line.quantity) / 100)}
             </p>

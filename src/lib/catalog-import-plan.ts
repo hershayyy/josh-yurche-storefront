@@ -5,14 +5,16 @@ export type CatalogImportPlan =
   | { action: "skip"; reason: string };
 
 /**
- * Copy the local gallery only when Preview has not been edited.
- * The automatic built-in seed is not an admin edit. A later save on Preview is.
+ * Copy the local gallery only when that hosted catalog has not been edited.
+ * The automatic built-in seed is not an admin edit. A later save is.
+ * Preview and Production each use their own import record.
  */
 export function planCatalogImport(input: {
   hasCatalog: boolean;
   catalogVersion: number | null;
   matchesSeed: boolean;
   importVersion: number | null;
+  store?: "Preview" | "Production";
 }): CatalogImportPlan {
   if (!input.hasCatalog) return { action: "insert" };
 
@@ -30,6 +32,6 @@ export function planCatalogImport(input: {
 
   return {
     action: "skip",
-    reason: "Preview catalog has admin edits. Leaving it in place.",
+    reason: `${input.store ?? "Preview"} catalog has admin edits. Leaving it in place.`,
   };
 }

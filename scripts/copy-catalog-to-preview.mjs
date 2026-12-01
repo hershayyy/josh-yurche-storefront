@@ -17,6 +17,10 @@ if (process.env.COPY_TARGET !== "preview") {
   fail("Set COPY_TARGET=preview. This copy does not read or write orders.");
 }
 
+if (process.env.VERCEL_ENV === "production" || process.env.STORE_SCOPE === "production") {
+  fail("Refusing to copy into Production. Production orders and storage stay separate from Preview.");
+}
+
 const stripeKey = process.env.STRIPE_SECRET_KEY ?? "";
 if (stripeKey.startsWith("sk_live_") || stripeKey.startsWith("rk_live_")) {
   fail("Refusing to copy while STRIPE_SECRET_KEY is a live key.");

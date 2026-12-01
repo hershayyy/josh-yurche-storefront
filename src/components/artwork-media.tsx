@@ -9,6 +9,7 @@ type ArtworkMediaProps = {
   placeholder: string;
   sizes: string;
   preload?: boolean;
+  loading?: "eager" | "lazy";
 };
 
 export function ArtworkMedia({
@@ -17,6 +18,7 @@ export function ArtworkMedia({
   placeholder,
   sizes,
   preload = false,
+  loading,
 }: ArtworkMediaProps) {
   const [failed, setFailed] = useState(false);
 
@@ -43,6 +45,7 @@ export function ArtworkMedia({
       alt={alt}
       fill
       sizes={sizes}
+      loading={loading}
       draggable={false}
       className="object-contain"
       onError={() => setFailed(true)}

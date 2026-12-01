@@ -1,3 +1,6 @@
+import { ORIGINAL_LINE_ID } from "@/lib/artwork";
+import { isAcceptedSessionId } from "@/lib/store-mode";
+
 export type CartLine = {
   artworkSlug: string;
   printId: string;
@@ -11,7 +14,6 @@ export const MAX_QUANTITY = 10;
 const MAX_SETTLED = 12;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PRINT_ID = /^[a-zA-Z0-9_-]{1,80}$/;
-const SESSION_ID = /^cs_test_[A-Za-z0-9]+$/;
 export const CART_MAX_AGE = 60 * 60 * 24 * 14;
 
 export function cookieOptions(maxAge: number) {
@@ -45,15 +47,17 @@ function parseStored(value: unknown): CartLine[] {
     const record = item as Record<string, unknown>;
     const artworkSlug = typeof record.artworkSlug === "string" ? record.artworkSlug : "";
     const printId = typeof record.printId === "string" ? record.printId : "";
-    const quantity = typeof record.quantity === "number" ? record.quantity : 0;
+    const storedQuantity = typeof record.quantity === "number" ? record.quantity : 0;
+    const original = printId === ORIGINAL_LINE_ID;
+    const quantity = original ? 1 : storedQuantity;
 
     if (
       !SLUG.test(artworkSlug) ||
       artworkSlug.length > 80 ||
       !PRINT_ID.test(printId) ||
-      !Number.isInteger(quantity) ||
-      quantity < 1 ||
-      quantity > MAX_QUANTITY
+      !Number.isInteger(storedQuantity) ||
+      storedQuantity < 1 ||
+      (!original && storedQuantity > MAX_QUANTITY)
     ) {
       continue;
     }
@@ -63,7 +67,7 @@ function parseStored(value: unknown): CartLine[] {
     );
 
     if (existing) {
-      existing.quantity = Math.min(MAX_QUANTITY, existing.quantity + quantity);
+      existing.quantity = original ? 1 : Math.min(MAX_QUANTITY, existing.quantity + quantity);
     } else if (lines.length < MAX_LINES) {
       lines.push({ artworkSlug, printId, quantity });
     }
@@ -82,7 +86,7 @@ export function parseSettledSessions(raw: string | undefined): string[] {
     return parsed
       .filter(
         (item): item is string =>
-          typeof item === "string" && SESSION_ID.test(item) && item.length <= 120,
+          typeof item === "string" && isAcceptedSessionId(item),
       )
       .slice(-MAX_SETTLED);
   } catch {
@@ -155,7 +159,7 @@ export function cartReleaseUpdate(input: {
   purchased: PurchasedLine[];
   sessionId: string;
 }): { cartValue: string; cartMaxAge: number; settledValue: string } | null {
-  if (!SESSION_ID.test(input.sessionId) || input.sessionId.length > 120) return null;
+  if (!isAcceptedSessionId(input.sessionId)) return null;
   if (input.purchased.length === 0) return null;
 
   const settled = parseSettledSessions(input.settledRaw);

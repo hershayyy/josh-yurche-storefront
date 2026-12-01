@@ -6,6 +6,7 @@ import { AdminError } from "@/lib/admin-error";
 import { seedCatalog, type Catalog } from "@/lib/artwork";
 import { hasBlobCredentials } from "@/lib/blob-auth";
 import { parseCatalog } from "@/lib/catalog-document";
+import { storeScopeError } from "@/lib/store-mode";
 
 const LOCAL_PATH = path.join(process.cwd(), ".data", "catalog.json");
 
@@ -21,6 +22,9 @@ function databaseUrl() {
 }
 
 function resolveStorage(): Storage {
+  const scopeError = storeScopeError();
+  if (scopeError) throw new Error(scopeError);
+
   const url = databaseUrl();
   const hasBlob = hasBlobCredentials();
 

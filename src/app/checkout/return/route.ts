@@ -10,6 +10,7 @@ import {
   SETTLED_COOKIE,
 } from "@/lib/cart-release";
 import { getOrderBySession } from "@/lib/orders";
+import { isAcceptedSessionId } from "@/lib/store-mode";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
   if (sessionId) destination.searchParams.set("session_id", sessionId);
 
   const response = NextResponse.redirect(destination);
-  const order = sessionId.startsWith("cs_test_") ? await getOrderBySession(sessionId) : null;
+  const order = isAcceptedSessionId(sessionId) ? await getOrderBySession(sessionId) : null;
 
   if (order?.status !== "paid") return response;
 

@@ -1,5 +1,5 @@
 import type { DeliveryAddress } from "@/lib/contiguous-us";
-import { isPrintType, type PrintType } from "@/lib/print-type";
+import { formatPrintChoice, isPrintType, type PrintType } from "@/lib/print-type";
 
 export type OrderStatus = "pending" | "paid" | "canceled" | "expired";
 
@@ -16,7 +16,7 @@ export type OrderLine = {
   size: string;
   quantity: number;
   unitPriceCents: number;
-  kind: "in-stock" | "preorder";
+  kind: "in-stock" | "preorder" | "original";
   /** When this line ships under the buyer's choice. Empty when it ships now. */
   shipWindow: string;
 };
@@ -197,11 +197,11 @@ function isOrderLine(value: unknown): value is OrderLine {
     value.size.length <= 80 &&
     Number.isInteger(value.quantity) &&
     Number(value.quantity) >= 1 &&
-    Number(value.quantity) <= 10 &&
+    Number(value.quantity) <= (value.kind === "original" ? 1 : 10) &&
     Number.isInteger(value.unitPriceCents) &&
     Number(value.unitPriceCents) > 0 &&
     Number(value.unitPriceCents) <= 1_000_000 &&
-    (value.kind === "in-stock" || value.kind === "preorder") &&
+    (value.kind === "in-stock" || value.kind === "preorder" || value.kind === "original") &&
     typeof value.shipWindow === "string" &&
     value.shipWindow.length <= 450
   );
@@ -290,6 +290,21 @@ export function parsePackageTracking(value: unknown): PackageTracking[] | null {
 }
 
 const SHIPMENT_CHUNK = 450;
+
+export function lineItemLabel(line: {
+  kind?: OrderLine["kind"];
+  printType?: PrintType;
+  size: string;
+}) {
+  if (line.kind === "original") return `Original, ${line.size}`;
+  return formatPrintChoice(line.printType, line.size);
+}
+
+export function lineOfferLabel(line: { kind?: OrderLine["kind"] }) {
+  if (line.kind === "original") return "Original";
+  if (line.kind === "in-stock") return "Prints available";
+  return "Open for pre-order";
+}
 
 export function encodeShipments(shipments: OrderShipment[]): Record<string, string> {
   const payload = JSON.stringify(shipments);

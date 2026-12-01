@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { featureArtwork } from "@/app/admin/actions";
 import { PageTitle } from "@/components/page-shell";
-import { availabilitySummary, formatDimensions, statusLabel } from "@/lib/artwork";
+import { availabilitySummary, formatDimensions, isTestShipWindow, statusLabel } from "@/lib/artwork";
 import { requireAdmin } from "@/lib/admin-auth";
 import { readCatalog } from "@/lib/catalog-store";
 
@@ -69,6 +69,11 @@ async function PaintingList() {
                       {availabilitySummary(artwork)}
                       {featured ? " · On the homepage" : ""}
                     </span>
+                    {isTestShipWindow(artwork.estimatedPrintShipping) ? (
+                      <span className="mt-1 block text-sm">
+                        Test ship window. Replace it before publishing.
+                      </span>
+                    ) : null}
                   </span>
                 </Link>
                 {featured ? null : (

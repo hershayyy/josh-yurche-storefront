@@ -1,16 +1,23 @@
-/**
- * Portrait of Josh painting.
- * Save the photo at `public/about/josh-painting.jpg`, then set:
- *
- * export const artistPortrait = {
- *   src: "/about/josh-painting.jpg",
- *   alt: "Josh Yurche painting",
- * };
- */
-export const artistPortrait: { src: string; alt: string } | null = null;
+/** Portrait shown on the About page. File lives at `public/about/artist-about-pic.jpg`. */
+export const artistPortrait = {
+  src: "/about/artist-about-pic.jpg",
+  alt: "Josh Yurche seated in a blue chair",
+};
 
-export const artistIntro =
-  "Josh Yurche is a multidisciplinary artist working primarily in acrylics, watercolor, and oils. Josh shares his painting process live on TikTok.";
+export const artistBiography =
+  "I’m Josh Yurche, a multidisciplinary artist based in northern West Virginia. I work in acrylics, watercolor, oils, and digital media. I love painting portraits of people and wildlife, along with anything I think would look badass on my own walls. Painting is my way of adding a little more color to the world.";
 
-/** Paste a longer biography here when Josh provides one. Leave this empty until then. */
-export const artistBiography = "";
+export const socialLinks = [
+  {
+    name: "TikTok",
+    href: "https://www.tiktok.com/@official_josh.yurche.art",
+  },
+  {
+    name: "Instagram",
+    href: "https://www.instagram.com/joshyurcheart?avpt=ajc4aXk2ZzFodnlh&utm_source=qr",
+  },
+  {
+    name: "Facebook",
+    href: "https://www.facebook.com/share/1CfYGAmryX/?mibextid=wwXIfr",
+  },
+] as const;

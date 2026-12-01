@@ -99,6 +99,7 @@ function applyDetails(artwork: Artwork, formData: FormData) {
   }
 
   artwork.availability = availability;
+  applyOriginalPrice(artwork, formData, availability);
 
   const completion = readWindow(
     formData,
@@ -116,6 +117,45 @@ function applyDetails(artwork: Artwork, formData: FormData) {
 
   if (shipping) artwork.estimatedPrintShipping = shipping;
   else delete artwork.estimatedPrintShipping;
+}
+
+function moneyCents(formData: FormData, name: string, label: string) {
+  const raw = readText(formData, name);
+
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
+    throw new AdminError(`Enter the ${label} in USD.`);
+  }
+
+  const [whole, fraction = ""] = raw.split(".");
+  return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+}
+
+function applyOriginalPrice(
+  artwork: Artwork,
+  formData: FormData,
+  availability: Artwork["availability"],
+) {
+  if (!availability.includes("original-available")) {
+    if (!availability.includes("original-sold")) {
+      delete artwork.originalPrice;
+      delete artwork.originalShippingCents;
+    }
+    return;
+  }
+
+  const priceCents = moneyCents(formData, "originalPrice", "original price");
+  const shippingCents = moneyCents(formData, "originalShipping", "original shipping charge");
+
+  if (priceCents <= 0 || priceCents > 10_000_000) {
+    throw new AdminError("Enter the original price in USD.");
+  }
+
+  if (shippingCents > 10_000_000) {
+    throw new AdminError("Enter the original shipping charge in USD.");
+  }
+
+  artwork.originalPrice = priceCents / 100;
+  artwork.originalShippingCents = shippingCents;
 }
 
 function findArtwork(artworks: Artwork[], slug: string) {

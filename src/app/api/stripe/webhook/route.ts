@@ -1,5 +1,7 @@
+import { AdminError } from "@/lib/admin-error";
 import { stripeClient, stripeWebhookSecret } from "@/lib/stripe-server";
 import { handleStripeEvent } from "@/lib/print-checkout";
+import { liveEventDecision } from "@/lib/store-mode";
 
 export async function POST(request: Request) {
   const signature = request.headers.get("stripe-signature");
@@ -11,11 +13,18 @@ export async function POST(request: Request) {
 
   try {
     event = stripeClient().webhooks.constructEvent(payload, signature, stripeWebhookSecret());
-  } catch {
+  } catch (error) {
+    if (error instanceof AdminError) return new Response("Stripe is not configured", { status: 500 });
     return new Response("Invalid Stripe signature", { status: 400 });
   }
 
-  if (event.livemode) return new Response("Live mode is not enabled", { status: 400 });
+  const decision = liveEventDecision(event.livemode);
+  if (decision === "reject") {
+    return new Response(
+      event.livemode ? "Live mode is not enabled" : "Test mode is not accepted on Production",
+      { status: 400 },
+    );
+  }
 
   try {
     await handleStripeEvent(event);

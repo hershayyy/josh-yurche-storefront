@@ -7,8 +7,8 @@ import {
   removePrintFromCart,
   startCartCheckout,
 } from "@/app/cart/actions";
-import { formatPrice } from "@/lib/artwork";
-import { formatPrintChoice } from "@/lib/print-type";
+import { ORIGINAL_LINE_ID, formatPrice } from "@/lib/artwork";
+import { lineItemLabel, lineOfferLabel } from "@/lib/order-status";
 import { CONTIGUOUS_STATES } from "@/lib/contiguous-us";
 import type { CartLineQuote, ShippingPlan } from "@/lib/print-shipping";
 
@@ -25,6 +25,7 @@ export function PrintCart({
   plans,
   canceled,
   notice,
+  checkoutOpen = true,
 }: {
   lines: CartLineQuote[];
   missing: { artworkSlug: string; printId: string; quantity: number }[];
@@ -33,6 +34,7 @@ export function PrintCart({
   plans: ShippingPlan[] | null;
   canceled: boolean;
   notice: string | null;
+  checkoutOpen?: boolean;
 }) {
   const [state, action, pending] = useActionState(startCartCheckout, null);
   const ready = plans !== null && plans.length > 0;
@@ -65,10 +67,23 @@ export function PrintCart({
           {lines.map((line) => (
             <li key={`${line.artworkSlug}-${line.printId}`} className="py-4 text-sm leading-6">
               <p>{line.artworkTitle}</p>
-              <p className="mt-1">{formatPrintChoice(line.printType, line.size)}</p>
-              <p>{line.kind === "in-stock" ? "Prints available" : "Open for pre-order"}</p>
+              <p className="mt-1">{lineItemLabel(line)}</p>
+              <p>{lineOfferLabel(line)}</p>
               {line.estimatedShipWindow ? <p>{line.estimatedShipWindow}</p> : null}
               <p className="mt-1 tabular-nums">{formatPrice(line.lineTotalCents / 100)}</p>
+              {line.kind === "original" ? (
+                <form action={removePrintFromCart} className="mt-3">
+                  <input type="hidden" name="slug" value={line.artworkSlug} />
+                  <input type="hidden" name="printId" value={line.printId} />
+                  <p>Quantity 1</p>
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+                  >
+                    Remove
+                  </button>
+                </form>
+              ) : (
               <form
                 key={`${line.artworkSlug}-${line.printId}-${line.quantity}`}
                 action={changeCartQuantity}
@@ -104,6 +119,7 @@ export function PrintCart({
                   Remove
                 </button>
               </form>
+              )}
             </li>
           ))}
         </ul>
@@ -112,7 +128,11 @@ export function PrintCart({
         <ul className="mt-4 grid gap-3">
           {missing.map((line) => (
             <li key={`${line.artworkSlug}-${line.printId}`} className="text-sm leading-6">
-              <p>A print in your cart is no longer available.</p>
+              <p>
+                {line.printId === ORIGINAL_LINE_ID
+                  ? "That original is no longer available."
+                  : "A print in your cart is no longer available."}
+              </p>
               <form action={removePrintFromCart} className="mt-2">
                 <input type="hidden" name="slug" value={line.artworkSlug} />
                 <input type="hidden" name="printId" value={line.printId} />
@@ -131,7 +151,7 @@ export function PrintCart({
         <form action={action} className="mt-8 grid gap-5">
           <dl className="border-t border-line text-sm">
             <div className="flex items-baseline justify-between gap-6 border-b border-line py-3">
-              <dt className="text-muted">Prints</dt>
+              <dt className="text-muted">{lines.some((line) => line.kind === "original") ? "Items" : "Prints"}</dt>
               <dd className="tabular-nums">{formatPrice(merchandiseCents / 100)}</dd>
             </div>
           </dl>
@@ -169,9 +189,15 @@ export function PrintCart({
               {state.error}
             </p>
           ) : null}
-          <button type="submit" disabled={pending || !ready || missing.length > 0} className={buttonClass}>
-            {pending ? "Starting checkout…" : "Checkout"}
-          </button>
+          {checkoutOpen ? (
+            <button type="submit" disabled={pending || !ready || missing.length > 0} className={buttonClass}>
+              {pending ? "Starting checkout…" : "Checkout"}
+            </button>
+          ) : (
+            <p role="status" className="text-sm leading-6">
+              Checkout is not open yet.
+            </p>
+          )}
         </form>
       ) : null}
     </div>
@@ -245,11 +271,12 @@ function PlanDetails({
           <ul className="mt-2 grid gap-2">
             {shipment.lines.map((line) => (
               <li key={`${line.artworkSlug}-${line.printId}`}>
-                {line.artworkTitle}, {formatPrintChoice(line.printType, line.size)}, qty {line.quantity}
+                {line.artworkTitle}, {lineItemLabel(line)}, qty {line.quantity}
               </li>
             ))}
           </ul>
-          {plan.shipments.length > 1 ? (
+          {plan.shipments.length > 1 ||
+          shipment.lines.every((line) => line.kind === "original") ? (
             <p className="mt-2 tabular-nums">
               Shipping {formatPrice(shipment.shippingCents / 100)}
             </p>
@@ -277,6 +304,9 @@ function whenText(
       : "Ships together when every pre-order is ready.";
   }
 
+  if (shipment.lines.every((line) => line.kind === "original")) {
+    return "Ships in its own package";
+  }
   if (shipment.fulfillment === "pack") return "Ready to ship";
   return shipment.shipWindow || "Ships when the print is ready";
 }

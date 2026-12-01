@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "copy:preview": "node --experimental-strip-types --import ./scripts/register-alias.mjs scripts/copy-catalog-to-preview.mjs"
+    "copy:preview": "node --experimental-strip-types --import ./scripts/register-alias.mjs scripts/copy-catalog-to-preview.mjs",
+    "copy:production": "node --experimental-strip-types --import ./scripts/register-alias.mjs scripts/copy-catalog-to-production.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",

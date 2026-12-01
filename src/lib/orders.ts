@@ -17,6 +17,7 @@ import {
 } from "@/lib/order-status";
 import { isPrintType } from "@/lib/print-type";
 import { storageTarget } from "@/lib/catalog-store";
+import { isAcceptedSessionId } from "@/lib/store-mode";
 
 const LOCAL_PATH = path.join(process.cwd(), ".data", "orders.json");
 
@@ -494,7 +495,7 @@ export async function updatePaidOrder(
 }
 
 export async function getOrderBySession(sessionId: string): Promise<PrintOrder | null> {
-  if (!sessionId.startsWith("cs_test_")) return null;
+  if (!isAcceptedSessionId(sessionId)) return null;
 
   const storage = target();
   const orders =

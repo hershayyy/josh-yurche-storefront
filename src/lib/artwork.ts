@@ -72,7 +72,22 @@ export type Artwork = {
   estimatedCompletion?: string;
   estimatedPrintShipping?: string;
   prints?: PrintOption[];
+  /** Price in US dollars. Set while the original is offered. */
+  originalPrice?: number;
+  /** This painting's own shipping charge, in US cents. */
+  originalShippingCents?: number;
+  /** Local checkout hold. Postgres stores the hosted hold in its own table. */
+  originalHold?: OriginalHold;
 };
+
+export type OriginalHold = {
+  claimId: string;
+  sessionId?: string;
+  at: string;
+};
+
+/** Cart and order id for the original painting. It is never a print option. */
+export const ORIGINAL_LINE_ID = "original-painting";
 
 export type Catalog = {
   featuredSlug: string;
@@ -381,6 +396,27 @@ export function availablePrints(artwork: Artwork): PrintOption[] {
 
 export function hasPrintOptions(artwork: Artwork): boolean {
   return availablePrints(artwork).length > 0;
+}
+
+export function originalForSale(artwork: Artwork): boolean {
+  const shipping = artwork.originalShippingCents;
+  return (
+    artwork.availability.includes("original-available") &&
+    typeof artwork.originalPrice === "number" &&
+    artwork.originalPrice > 0 &&
+    typeof shipping === "number" &&
+    Number.isInteger(shipping) &&
+    shipping >= 0
+  );
+}
+
+export function originalIsSold(artwork: Artwork): boolean {
+  return artwork.availability.includes("original-sold");
+}
+
+/** Placeholder copy such as "Test window: about 4 weeks after checkout". */
+export function isTestShipWindow(value: string | undefined): boolean {
+  return typeof value === "string" && /^test window\b/i.test(value.trim());
 }
 
 export function dollarsToCents(dollars: number): number {

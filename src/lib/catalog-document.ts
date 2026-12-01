@@ -4,6 +4,7 @@ import {
   type ArtworkImage,
   type ArtworkStatus,
   type Catalog,
+  type OriginalHold,
   type PrintOption,
 } from "@/lib/artwork";
 import { isPrintType } from "@/lib/print-type";
@@ -147,7 +148,43 @@ function parseArtwork(value: unknown): Artwork {
     artwork.prints = parsePrints(value.prints);
   }
 
+  if (
+    typeof value.originalPrice === "number" &&
+    Number.isFinite(value.originalPrice) &&
+    value.originalPrice > 0 &&
+    value.originalPrice <= 100_000
+  ) {
+    artwork.originalPrice = value.originalPrice;
+  }
+
+  if (
+    Number.isInteger(value.originalShippingCents) &&
+    Number(value.originalShippingCents) >= 0 &&
+    Number(value.originalShippingCents) <= 10_000_000
+  ) {
+    artwork.originalShippingCents = Number(value.originalShippingCents);
+  }
+
+  const hold = parseOriginalHold(value.originalHold);
+  if (hold) artwork.originalHold = hold;
+
   return artwork;
+}
+
+const CLAIM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseOriginalHold(value: unknown): OriginalHold | null {
+  if (!isRecord(value) || typeof value.claimId !== "string" || !CLAIM_ID.test(value.claimId)) {
+    return null;
+  }
+
+  if (typeof value.at !== "string" || !Number.isFinite(Date.parse(value.at))) return null;
+
+  const hold: OriginalHold = { claimId: value.claimId, at: value.at };
+  if (typeof value.sessionId === "string" && value.sessionId.length > 0 && value.sessionId.length <= 120) {
+    hold.sessionId = value.sessionId;
+  }
+  return hold;
 }
 
 export function parseCatalog(input: unknown): Catalog {

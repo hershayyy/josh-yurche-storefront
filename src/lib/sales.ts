@@ -1,5 +1,4 @@
-import type { OrderLine, PrintOrder } from "@/lib/order-status";
-import { formatPrintChoice } from "@/lib/print-type";
+import { lineItemLabel, type OrderLine, type PrintOrder } from "@/lib/order-status";
 
 export type SalesRange = {
   from: string | null;
@@ -10,6 +9,8 @@ export type SalesTotals = {
   orderCount: number;
   printsSold: number;
   printSalesCents: number;
+  originalsSold: number;
+  originalSalesCents: number;
   shippingCents: number;
 };
 
@@ -40,14 +41,25 @@ export function orderLines(order: PrintOrder): OrderLine[] {
 }
 
 export function printsInOrder(order: PrintOrder) {
-  return orderLines(order).reduce((sum, line) => sum + line.quantity, 0);
+  return orderLines(order)
+    .filter((line) => line.kind !== "original")
+    .reduce((sum, line) => sum + line.quantity, 0);
 }
 
 export function printSalesCents(order: PrintOrder) {
-  return orderLines(order).reduce(
-    (sum, line) => sum + line.unitPriceCents * line.quantity,
-    0,
-  );
+  return orderLines(order)
+    .filter((line) => line.kind !== "original")
+    .reduce((sum, line) => sum + line.unitPriceCents * line.quantity, 0);
+}
+
+export function originalsInOrder(order: PrintOrder) {
+  return orderLines(order).filter((line) => line.kind === "original").length;
+}
+
+export function originalSalesCents(order: PrintOrder) {
+  return orderLines(order)
+    .filter((line) => line.kind === "original")
+    .reduce((sum, line) => sum + line.unitPriceCents * line.quantity, 0);
 }
 
 export function parseSalesRange(from: string | undefined, to: string | undefined): SalesRange {
@@ -74,7 +86,14 @@ export function inSalesRange(order: PrintOrder, range: SalesRange) {
 }
 
 function emptyTotals(): SalesTotals {
-  return { orderCount: 0, printsSold: 0, printSalesCents: 0, shippingCents: 0 };
+  return {
+    orderCount: 0,
+    printsSold: 0,
+    printSalesCents: 0,
+    originalsSold: 0,
+    originalSalesCents: 0,
+    shippingCents: 0,
+  };
 }
 
 function addOrder(totals: SalesTotals, order: PrintOrder): SalesTotals {
@@ -82,6 +101,8 @@ function addOrder(totals: SalesTotals, order: PrintOrder): SalesTotals {
     orderCount: totals.orderCount + 1,
     printsSold: totals.printsSold + printsInOrder(order),
     printSalesCents: totals.printSalesCents + printSalesCents(order),
+    originalsSold: totals.originalsSold + originalsInOrder(order),
+    originalSalesCents: totals.originalSalesCents + originalSalesCents(order),
     shippingCents: totals.shippingCents + order.shippingCents,
   };
 }
@@ -134,7 +155,7 @@ export function salesCsv(orders: PrintOrder[], range: SalesRange) {
           order.id,
           order.paidAt ?? "",
           line.artworkTitle,
-          formatPrintChoice(line.printType, line.size),
+          lineItemLabel(line),
           line.quantity,
           dollars(line.unitPriceCents),
           dollars(line.unitPriceCents * line.quantity),

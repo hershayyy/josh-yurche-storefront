@@ -6,6 +6,7 @@ import { PrintCart } from "@/components/print-cart";
 import { readCart, resolveCart } from "@/lib/cart";
 import { quotePrintCart } from "@/lib/print-shipping";
 import { packageRates, printShippingCents } from "@/lib/shipping-rate";
+import { checkoutOpen } from "@/lib/store-mode";
 
 export const metadata: Metadata = {
   title: "Cart",
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
 
 const NOTICES = new Set([
   "Enter a quantity from 1 to 10.",
+  "An original has a quantity of one.",
   "That print is no longer in the cart.",
   "The cart can hold 12 print sizes.",
 ]);
@@ -64,6 +66,7 @@ async function CartDetails({ searchParams }: CartPageProps) {
         plans={quote.plans}
         canceled={one(query.checkout) === "canceled"}
         notice={knownNotice}
+        checkoutOpen={checkoutOpen()}
       />
     </PageShell>
   );

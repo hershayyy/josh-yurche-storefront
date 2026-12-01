@@ -5,6 +5,7 @@ import { signOut } from "@/app/admin/actions";
 import { PageShell } from "@/components/page-shell";
 import { requireAdmin } from "@/lib/admin-auth";
 import { getStorageMode, type StorageMode } from "@/lib/catalog-store";
+import { checkoutOpen, storeScopeError, storeTarget } from "@/lib/store-mode";
 
 export const metadata: Metadata = {
   title: "Admin",
@@ -29,6 +30,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
 async function AdminFrame({ children }: { children: ReactNode }) {
   await requireAdmin();
+  const scopeError = storeScopeError();
 
   return (
     <PageShell narrow>
@@ -56,7 +58,16 @@ async function AdminFrame({ children }: { children: ReactNode }) {
           </button>
         </form>
       </div>
-      <StorageNote mode={getStorageMode()} />
+      {scopeError ? (
+        <p className="mt-4 text-sm leading-6" role="alert">
+          {scopeError}
+        </p>
+      ) : (
+        <StorageNote mode={getStorageMode()} />
+      )}
+      {storeTarget() === "production" && !checkoutOpen() ? (
+        <p className="mt-4 text-sm leading-6">Live checkout is closed.</p>
+      ) : null}
       <div className="mt-8">{children}</div>
     </PageShell>
   );

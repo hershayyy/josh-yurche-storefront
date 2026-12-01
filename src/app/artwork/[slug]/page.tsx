@@ -4,12 +4,16 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArtworkCarousel } from "@/components/artwork-carousel";
 import { PageShell, PageTitle } from "@/components/page-shell";
+import { OriginalPurchase } from "@/components/original-purchase";
 import { PrintPreorder } from "@/components/print-preorder";
 import {
   availablePrints,
   formatDimensions,
+  formatPrice,
   hasPrintOptions,
   offeringLabels,
+  originalForSale,
+  originalIsSold,
   printOfferKind,
   seedCatalog,
   showsPrintSection,
@@ -146,6 +150,18 @@ function OriginalDetails({ artwork }: { artwork: Artwork }) {
           <dt className="text-muted">Dimensions</dt>
           <dd>{formatDimensions(artwork, "long")}</dd>
         </div>
+        {originalForSale(artwork) && artwork.originalPrice ? (
+          <div className="flex items-baseline justify-between gap-6 border-b border-line py-3">
+            <dt className="text-muted">Price</dt>
+            <dd className="tabular-nums">{formatPrice(artwork.originalPrice)}</dd>
+          </div>
+        ) : null}
+        {originalIsSold(artwork) ? (
+          <div className="flex items-baseline justify-between gap-6 border-b border-line py-3">
+            <dt className="text-muted">Status</dt>
+            <dd>Original sold</dd>
+          </div>
+        ) : null}
         {artwork.estimatedCompletion ? (
           <div className="flex items-baseline justify-between gap-6 border-b border-line py-3">
             <dt className="text-muted">Estimated completion</dt>
@@ -153,6 +169,7 @@ function OriginalDetails({ artwork }: { artwork: Artwork }) {
           </div>
         ) : null}
       </dl>
+      {originalForSale(artwork) ? <OriginalPurchase slug={artwork.slug} /> : null}
     </section>
   );
 }

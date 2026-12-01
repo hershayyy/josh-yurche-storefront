@@ -12,9 +12,8 @@ import {
   packageGroups,
   type OrderPackage,
 } from "@/lib/order-packages";
-import type { PrintOrder } from "@/lib/order-status";
+import { lineItemLabel, lineOfferLabel, type PrintOrder } from "@/lib/order-status";
 import { listPaidOrders } from "@/lib/orders";
-import { formatPrintChoice } from "@/lib/print-type";
 import { isTestOrder, parseSalesRange, salesReport, type SalesTotals } from "@/lib/sales";
 import { packageRates, type PackageRates } from "@/lib/shipping-rate";
 
@@ -182,6 +181,14 @@ function Totals({
           <dd className="tabular-nums">{formatPrice(totals.printSalesCents / 100)}</dd>
         </div>
         <div className="flex items-baseline justify-between gap-4">
+          <dt>Originals sold</dt>
+          <dd className="tabular-nums">{totals.originalsSold}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4">
+          <dt>Original sales</dt>
+          <dd className="tabular-nums">{formatPrice(totals.originalSalesCents / 100)}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4">
           <dt>Shipping collected</dt>
           <dd className="tabular-nums">{formatPrice(totals.shippingCents / 100)}</dd>
         </div>
@@ -315,9 +322,11 @@ function PackageBlock({
   const timing =
     heading === "Shipped"
       ? null
-      : heading === "Pack"
-        ? "Ready to ship"
-        : item.shipWindow || "Ship window not set";
+      : item.lines.every((line) => line.kind === "original")
+        ? "Ships in its own package"
+        : heading === "Pack"
+          ? "Ready to ship"
+          : item.shipWindow || "Ship window not set";
 
   return (
     <div className="mt-3 min-w-0">
@@ -328,9 +337,9 @@ function PackageBlock({
           <li key={`${line.artworkSlug}-${line.printId}-${line.quantity}`}>
             <p>{line.artworkTitle}</p>
             <p>
-              {formatPrintChoice(line.printType, line.size)} · Qty {line.quantity}
+              {lineItemLabel(line)} · Qty {line.quantity}
             </p>
-            <p>{line.kind === "in-stock" ? "Prints available" : "Open for pre-order"}</p>
+            <p>{lineOfferLabel(line)}</p>
             {heading !== "Shipped" && line.shipWindow && line.shipWindow !== item.shipWindow ? (
               <p className="break-words">{line.shipWindow}</p>
             ) : null}

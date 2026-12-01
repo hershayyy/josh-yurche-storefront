@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { formatPrice } from "@/lib/artwork";
-import type { EmailNotice, OrderLine, PrintOrder } from "@/lib/order-status";
-import { formatPrintChoice } from "@/lib/print-type";
+import { lineItemLabel, type EmailNotice, type OrderLine, type PrintOrder } from "@/lib/order-status";
 
 const EMAIL = /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/;
 const FROM_ADDRESS = /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/;
@@ -146,6 +145,12 @@ export function emailRecipient(
     return { ok: true, to: inbox, preview: true };
   }
 
+  if (env.vercelEnv === "production") {
+    const to = checkoutEmail?.trim() ?? "";
+    if (!isEmail(to)) return { ok: false, error: "This order has no customer email." };
+    return { ok: true, to, preview: false };
+  }
+
   const to = checkoutEmail?.trim() ?? "";
   if (!isEmail(to)) return { ok: false, error: "This order has no customer email." };
   return { ok: true, to, preview: false };
@@ -164,11 +169,13 @@ export type OrderEmailMessage = {
 };
 
 export function confirmationMessage(order: PrintOrder, preview: boolean): OrderEmailMessage {
-  const lines = orderEmailLines(order).map(describeLine);
+  const lines = orderEmailLines(order);
+  const described = lines.map(describeLine);
+  const includesOriginal = lines.some((line) => line.kind === "original");
   const sections = [
-    "Your print order is confirmed.",
+    includesOriginal ? "Your order is confirmed." : "Your print order is confirmed.",
     block("Order number", [order.id]),
-    block("Prints", lines.flat()),
+    block(includesOriginal ? "Items" : "Prints", described.flat()),
     block("Total", [formatPrice(orderTotalCents(order) / 100)]),
     block("Estimated ship window", estimatedShipWindows(order)),
   ];
@@ -186,7 +193,7 @@ export function shipmentMessage(
   const sections = [
     "A package from your order has shipped.",
     block("Order number", [order.id]),
-    block("Prints", lines.flatMap(describeLine)),
+    block(lines.some((line) => line.kind === "original") ? "Items" : "Prints", lines.flatMap(describeLine)),
     block("Carrier", [carrier]),
     block("Tracking number", [trackingNumber]),
   ];
@@ -197,7 +204,7 @@ export function shipmentMessage(
 function describeLine(line: OrderLine) {
   return [
     line.artworkTitle,
-    formatPrintChoice(line.printType, line.size),
+    lineItemLabel(line),
     `Quantity ${line.quantity}`,
   ];
 }

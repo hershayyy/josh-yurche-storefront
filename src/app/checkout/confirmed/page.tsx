@@ -11,6 +11,7 @@ import {
   SETTLED_COOKIE,
 } from "@/lib/cart-release";
 import { getOrderBySession } from "@/lib/orders";
+import { isAcceptedSessionId } from "@/lib/store-mode";
 
 export const metadata: Metadata = {
   title: "Order confirmed",
@@ -42,7 +43,7 @@ export default function CheckoutConfirmedPage({ searchParams }: ConfirmedPagePro
 async function ConfirmedDetails({ searchParams }: ConfirmedPageProps) {
   await connection();
   const sessionId = one((await searchParams).session_id) ?? "";
-  const order = sessionId.startsWith("cs_test_") ? await getOrderBySession(sessionId) : null;
+  const order = isAcceptedSessionId(sessionId) ? await getOrderBySession(sessionId) : null;
   const settled = parseSettledSessions((await cookies()).get(SETTLED_COOKIE)?.value);
   const purchased = order ? purchasedLines(order) : [];
 

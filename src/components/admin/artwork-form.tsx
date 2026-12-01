@@ -4,10 +4,16 @@ import { useActionState, useState } from "react";
 import type { FormState } from "@/app/admin/actions";
 import {
   availabilityLabel,
+  isTestShipWindow,
   toggleAvailability,
   type Artwork,
   type ArtworkAvailability,
 } from "@/lib/artwork";
+
+function moneyValue(cents: number | undefined) {
+  if (typeof cents !== "number" || !Number.isInteger(cents)) return "";
+  return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
+}
 
 const fieldClass =
   "mt-2 w-full border border-line bg-background px-3 py-3 text-base";
@@ -117,6 +123,37 @@ export function ArtworkForm({
           featuring is separate from this. Print sizes are edited below.
         </span>
       </fieldset>
+      {offerings.includes("original-available") ? (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <label className="block text-sm" htmlFor="originalPrice">
+            Original price (USD)
+            <input
+              id="originalPrice"
+              name="originalPrice"
+              inputMode="decimal"
+              required
+              defaultValue={
+                artwork?.originalPrice !== undefined ? String(artwork.originalPrice) : ""
+              }
+              className={fieldClass}
+            />
+          </label>
+          <label className="block text-sm" htmlFor="originalShipping">
+            Original shipping charge (USD)
+            <input
+              id="originalShipping"
+              name="originalShipping"
+              inputMode="decimal"
+              required
+              defaultValue={moneyValue(artwork?.originalShippingCents)}
+              className={fieldClass}
+            />
+            <span className="mt-2 block text-sm leading-6 text-muted">
+              Charged for the original’s own package.
+            </span>
+          </label>
+        </div>
+      ) : null}
       <label className="block text-sm" htmlFor="estimatedCompletion">
         Estimated painting completion
         <input
@@ -142,6 +179,11 @@ export function ArtworkForm({
         <span className="mt-2 block text-sm leading-6 text-muted">
           Shown with the print details. Leave blank to hide it.
         </span>
+        {isTestShipWindow(artwork?.estimatedPrintShipping) ? (
+          <span className="mt-2 block text-sm leading-6" role="status">
+            Test ship window. Replace it before publishing the listing.
+          </span>
+        ) : null}
       </label>
       {artwork ? (
         <label className="flex min-h-11 items-center gap-3 text-sm" htmlFor="featured">

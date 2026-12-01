@@ -6,12 +6,14 @@ export type CartLineQuote = {
   artworkSlug: string;
   artworkTitle: string;
   printId: string;
-  printType: PrintType;
+  printType?: PrintType;
   size: string;
   quantity: number;
   unitPriceCents: number;
   lineTotalCents: number;
-  kind: "in-stock" | "preorder";
+  kind: "in-stock" | "preorder" | "original";
+  /** Shipping for an original's own package. Prints use the shared rates. */
+  ownShippingCents?: number;
   /** The painting's own estimate. Empty for in-stock prints. */
   estimatedShipWindow: string;
   /** True when this print ships in a tube. Flat prints keep the mailer rules. */
@@ -222,6 +224,69 @@ export function shorterSideInches(size: string): number | null {
 }
 
 export function quotePrintCart(lines: CartLineQuote[], pricing: ShippingPricing): CartQuote {
+  const originals = lines.filter((line) => line.kind === "original");
+  const prints = lines.filter((line) => line.kind !== "original");
+  const printQuote = quotePrintLines(prints, pricing);
+  const originalShipments = originals.map(originalShipment);
+  const originalShipping = originalShipments.reduce((sum, shipment) => sum + shipment.shippingCents, 0);
+  const merchandiseCents = lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
+
+  if (originals.some((line) => !validOriginalShipping(line))) {
+    return { lines, merchandiseCents, mixed: printQuote.mixed, plans: null };
+  }
+
+  if (prints.length > 0 && !printQuote.plans) {
+    return { lines, merchandiseCents, mixed: printQuote.mixed, plans: null };
+  }
+
+  if (prints.length === 0) {
+    return {
+      lines,
+      merchandiseCents,
+      mixed: false,
+      plans: [
+        {
+          id: "scheduled",
+          label: "Shipping",
+          shipments: originalShipments,
+          shippingCents: originalShipping,
+          savingsCents: 0,
+        },
+      ],
+    };
+  }
+
+  return {
+    lines,
+    merchandiseCents,
+    mixed: printQuote.mixed,
+    plans: (printQuote.plans ?? []).map((plan) => ({
+      ...plan,
+      shipments: [...plan.shipments, ...originalShipments],
+      shippingCents: plan.shippingCents + originalShipping,
+    })),
+  };
+}
+
+function validOriginalShipping(line: CartLineQuote) {
+  return (
+    line.quantity === 1 &&
+    Number.isInteger(line.ownShippingCents) &&
+    Number(line.ownShippingCents) >= 0 &&
+    Number(line.ownShippingCents) <= 10_000_000
+  );
+}
+
+function originalShipment(line: CartLineQuote): QuoteShipment {
+  return {
+    fulfillment: "pack",
+    shipWindow: "",
+    shippingCents: line.ownShippingCents ?? 0,
+    lines: [line],
+  };
+}
+
+function quotePrintLines(lines: CartLineQuote[], pricing: ShippingPricing): CartQuote {
   const merchandiseCents = lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
   const mixed =
     lines.some((line) => line.kind === "in-stock") &&
@@ -295,7 +360,7 @@ function toOrderLine(line: CartLineQuote): OrderLine {
     artworkSlug: line.artworkSlug,
     artworkTitle: line.artworkTitle,
     printId: line.printId,
-    printType: line.printType,
+    ...(line.printType ? { printType: line.printType } : {}),
     ...(line.shipsRolled ? { shipsRolled: true } : {}),
     size: line.size,
     quantity: line.quantity,

@@ -6,7 +6,6 @@ import { FeaturedPainting } from "@/components/featured-painting";
 import { PageShell } from "@/components/page-shell";
 import { formatDimensions, statusLabel } from "@/lib/artwork";
 import { getArtworks, getFeaturedArtwork } from "@/lib/catalog";
-import { artistIntro } from "@/lib/site";
 
 export async function generateMetadata(): Promise<Metadata> {
   const featured = await getFeaturedArtwork();
@@ -72,19 +71,6 @@ async function HomeContent() {
         ) : (
           <p className="mt-6 text-sm text-muted">No paintings listed yet.</p>
         )}
-      </section>
-
-      <section className="mt-20 max-w-xl sm:mt-28" aria-labelledby="about-heading">
-        <h2 id="about-heading" className="font-serif text-2xl tracking-tight">
-          About
-        </h2>
-        <p className="mt-4 text-base leading-7">{artistIntro}</p>
-        <Link
-          href="/about"
-          className="mt-3 inline-flex min-h-11 items-center text-sm underline underline-offset-4"
-        >
-          About the artist
-        </Link>
       </section>
     </PageShell>
   );

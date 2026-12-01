@@ -7,6 +7,7 @@ import { readCart, resolveCart } from "@/lib/cart";
 import { validateContiguousAddress, type DeliveryAddress } from "@/lib/contiguous-us";
 import {
   encodeShipments,
+  lineItemLabel,
   shipmentsFromMetadata,
   type OrderLine,
   type PrintOrder,
@@ -16,8 +17,14 @@ import { sendConfirmationEmail } from "@/lib/order-email-delivery";
 import { confirmationNoticeKey } from "@/lib/order-email";
 import { getOrderBySession, recordOrderEvent, savePendingOrder } from "@/lib/orders";
 import { orderShipments, quotePrintCart } from "@/lib/print-shipping";
-import { formatPrintChoice } from "@/lib/print-type";
 import { packageRates, printShippingCents } from "@/lib/shipping-rate";
+import {
+  attachOriginalReservation,
+  releaseOriginalReservation,
+  reserveOriginals,
+  sellOriginals,
+} from "@/lib/original-reservation";
+import { checkoutOpen, isAcceptedSessionId } from "@/lib/store-mode";
 import { stripeClient } from "@/lib/stripe-server";
 
 function text(formData: FormData, name: string) {
@@ -41,6 +48,9 @@ async function requestOrigin() {
 }
 
 export async function createCartCheckout(formData: FormData): Promise<string> {
+  // Production with CHECKOUT_OPEN unset stops here, before a Checkout Session exists.
+  if (!checkoutOpen()) throw new AdminError("Checkout is not open yet.");
+
   const stored = await readCart();
   if (stored.length === 0) throw new AdminError("Your cart is empty.");
 
@@ -128,16 +138,25 @@ export async function createCartCheckout(formData: FormData): Promise<string> {
   if (shippingChoice) metadata.shippingChoice = shippingChoice;
 
   const origin = await requestOrigin();
-  const shippingDescription =
+  const includesOriginal = lines.some((line) => line.kind === "original");
+  const shippingDescription = [
     shippingChoice === "wait-together"
       ? "Wait and ship together. Contiguous United States"
       : shippingChoice === "ship-as-available"
         ? "Ship as available. Contiguous United States"
-        : "Contiguous United States";
+        : "Contiguous United States",
+    includesOriginal ? "The original ships in its own package." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
-  let session: Stripe.Checkout.Session;
+  const originalSlugs = [
+    ...new Set(lines.filter((line) => line.kind === "original").map((line) => line.artworkSlug)),
+  ];
+  let session: Stripe.Checkout.Session | undefined;
 
   try {
+    await reserveOriginals(originalSlugs, order.id);
     session = await stripeClient().checkout.sessions.create({
       mode: "payment",
       client_reference_id: order.id,
@@ -150,22 +169,26 @@ export async function createCartCheckout(formData: FormData): Promise<string> {
             currency: "usd" as const,
             unit_amount: line.unitPriceCents,
             product_data: {
-              name: `${line.artworkTitle} — ${formatPrintChoice(line.printType, line.size)}`.slice(0, 200),
+              name: `${line.artworkTitle} — ${lineItemLabel(line)}`.slice(0, 200),
               description: lineDescription(line).slice(0, 500),
             },
           },
         })),
-        {
-          quantity: 1,
-          price_data: {
-            currency: "usd" as const,
-            unit_amount: plan.shippingCents,
-            product_data: {
-              name: "Shipping",
-              description: shippingDescription,
-            },
-          },
-        },
+        ...(plan.shippingCents > 0
+          ? [
+              {
+                quantity: 1,
+                price_data: {
+                  currency: "usd" as const,
+                  unit_amount: plan.shippingCents,
+                  product_data: {
+                    name: "Shipping",
+                    description: shippingDescription,
+                  },
+                },
+              },
+            ]
+          : []),
       ],
       metadata,
       payment_intent_data: {
@@ -173,19 +196,24 @@ export async function createCartCheckout(formData: FormData): Promise<string> {
         shipping: stripeShipping(checked.address),
       },
     });
+    if (!session.url || !isAcceptedSessionId(session.id)) {
+      throw new AdminError("Checkout could not start. Try again.");
+    }
+
+    await attachOriginalReservation(originalSlugs, order.id, session.id);
+    order.stripeSessionId = session.id;
+    await savePendingOrder(order);
+    return session.url;
   } catch (error) {
+    try {
+      await releaseOriginalReservation(originalSlugs, order.id, session?.id ?? "");
+    } catch {
+      console.error("Original reservation could not be released");
+    }
     if (error instanceof AdminError) throw error;
     console.error(error instanceof Error ? error.message : "Stripe checkout failed");
     throw new AdminError("Checkout could not start. Try again.");
   }
-
-  if (!session.url || !session.id.startsWith("cs_test_")) {
-    throw new AdminError("Checkout could not start. Try again.");
-  }
-
-  order.stripeSessionId = session.id;
-  await savePendingOrder(order);
-  return session.url;
 }
 
 function addressMetadata(address: DeliveryAddress) {
@@ -210,7 +238,8 @@ function stripeShipping(address: DeliveryAddress) {
 
 function lineDescription(line: OrderLine) {
   return [
-    formatPrintChoice(line.printType, line.size),
+    lineItemLabel(line),
+    line.kind === "original" ? "Ships in its own package" : "",
     line.kind === "in-stock" && !line.shipWindow ? "Ready to ship" : "",
     line.shipWindow ? `Estimated shipping: ${line.shipWindow}` : "",
   ]
@@ -220,10 +249,11 @@ function lineDescription(line: OrderLine) {
 
 function summarizeLines(lines: OrderLine[]) {
   const titles = [...new Set(lines.map((line) => line.artworkTitle))];
+  const includesOriginal = lines.some((line) => line.kind === "original");
 
   return {
     artworkSlug: lines[0]?.artworkSlug ?? "",
-    artworkTitle: titles.length === 1 ? titles[0] : "Print order",
+    artworkTitle: titles.length === 1 ? titles[0] : includesOriginal ? "Artwork order" : "Print order",
     size: lines.length === 1 ? lines[0].size : "Multiple sizes",
     unitPriceCents:
       lines.length === 1
@@ -248,7 +278,7 @@ function sessionCartOrder(
     !shipments ||
     !address ||
     !metadata.orderId ||
-    !session.id.startsWith("cs_test_") ||
+    !isAcceptedSessionId(session.id) ||
     !Number.isInteger(shippingCents) ||
     !Number.isInteger(unitPriceCents)
   ) {
@@ -330,7 +360,7 @@ function sessionOrder(session: Stripe.Checkout.Session): PrintOrder | null {
     postalCode: String((addressJson as { postalCode?: unknown }).postalCode ?? ""),
   });
 
-  if (!checked.ok || !session.id.startsWith("cs_test_")) return null;
+  if (!checked.ok || !isAcceptedSessionId(session.id)) return null;
 
   const unitPriceCents = Number(metadata.unitPriceCents);
   const shippingCents = Number(metadata.shippingCents);
@@ -364,7 +394,7 @@ export async function handleStripeEvent(event: Stripe.Event) {
   }
 
   const session = event.data.object;
-  if (session.object !== "checkout.session" || !session.id.startsWith("cs_test_")) return;
+  if (session.object !== "checkout.session" || !isAcceptedSessionId(session.id)) return;
 
   const existing = await getOrderBySession(session.id);
   const fallback = existing ?? sessionOrder(session);
@@ -372,6 +402,15 @@ export async function handleStripeEvent(event: Stripe.Event) {
 
   const at = new Date().toISOString();
   const email = session.customer_details?.email || undefined;
+
+  const originalSlugs = [
+    ...new Set(
+      (fallback.shipments ?? [])
+        .flatMap((shipment) => shipment.lines)
+        .filter((line) => line.kind === "original")
+        .map((line) => line.artworkSlug),
+    ),
+  ];
 
   if (
     event.type === "checkout.session.expired" ||
@@ -382,6 +421,10 @@ export async function handleStripeEvent(event: Stripe.Event) {
       next: event.type === "checkout.session.expired" ? "expired" : "canceled",
       at,
     });
+    const saved = await getOrderBySession(session.id);
+    if (saved?.status !== "paid") {
+      await releaseOriginalReservation(originalSlugs, fallback.id, session.id);
+    }
     return;
   }
 
@@ -393,6 +436,7 @@ export async function handleStripeEvent(event: Stripe.Event) {
     at,
     email,
   });
+  await sellOriginals(originalSlugs, fallback.id, session.id);
 
   try {
     const saved = await getOrderBySession(session.id);
