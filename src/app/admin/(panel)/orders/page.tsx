@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { PageTitle } from "@/components/page-shell";
 import { requireAdmin } from "@/lib/admin-auth";
 import { formatPrice } from "@/lib/artwork";
-import { emailDeliveryProblem } from "@/lib/order-email";
+import { chargedOrderTotalCents, emailDeliveryProblem, orderTaxCents } from "@/lib/order-email";
 import {
   fulfillmentState,
   orderPackages,
@@ -227,19 +227,21 @@ function PaidOrder({ order, rates }: { order: PrintOrder; rates: PackageRates | 
         Open
       </Link>
       {order.email ? <p className="mt-3">{order.email}</p> : null}
-      <address className="mt-1 not-italic">
-        {address.name}
-        <br />
-        {address.line1}
-        {address.line2 ? (
-          <>
-            <br />
-            {address.line2}
-          </>
-        ) : null}
-        <br />
-        {address.city}, {address.state} {address.postalCode}
-      </address>
+      {address ? (
+        <address className="mt-1 not-italic">
+          {address.name}
+          <br />
+          {address.line1}
+          {address.line2 ? (
+            <>
+              <br />
+              {address.line2}
+            </>
+          ) : null}
+          <br />
+          {address.city}, {address.state} {address.postalCode}
+        </address>
+      ) : null}
     </li>
   );
 }
@@ -256,11 +258,7 @@ function PackageSummary({
   const titles = [...new Set(packages.flatMap((item) => item.lines.map((line) => line.artworkTitle)))];
   const groups = packageGroups(packages, tracking ?? []);
   const numbers = new Map(packages.map((item, index) => [item.id, index + 1]));
-  const merchandiseCents = packages.reduce(
-    (sum, item) =>
-      sum + item.lines.reduce((lineSum, line) => lineSum + line.unitPriceCents * line.quantity, 0),
-    0,
-  );
+  const taxCents = orderTaxCents(order);
 
   return (
     <>
@@ -277,9 +275,10 @@ function PackageSummary({
       <PackageSection heading="Hold" packages={groups.hold} numbers={numbers} />
       <PackageSection heading="Shipped" packages={groups.shipped} numbers={numbers} />
       <p className="mt-3 tabular-nums">Shipping {formatPrice(order.shippingCents / 100)}</p>
-      <p className="tabular-nums">
-        Order total {formatPrice((merchandiseCents + order.shippingCents) / 100)}
-      </p>
+      {taxCents === null ? null : (
+        <p className="tabular-nums">Tax {formatPrice(taxCents / 100)}</p>
+      )}
+      <p className="tabular-nums">Total {formatPrice(chargedOrderTotalCents(order) / 100)}</p>
     </>
   );
 }

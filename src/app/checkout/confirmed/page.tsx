@@ -11,6 +11,7 @@ import {
   SETTLED_COOKIE,
 } from "@/lib/cart-release";
 import { getOrderBySession } from "@/lib/orders";
+import { SHIPPING_AREA } from "@/lib/contiguous-us";
 import { isAcceptedSessionId } from "@/lib/store-mode";
 
 export const metadata: Metadata = {
@@ -64,6 +65,17 @@ async function ConfirmedDetails({ searchParams }: ConfirmedPageProps) {
         >
           Continue shopping
         </Link>
+      </PageShell>
+    );
+  }
+
+  if (order?.closedReason === "outside-shipping-area") {
+    return (
+      <PageShell narrow>
+        <PageTitle>Order</PageTitle>
+        <p className="mt-4 text-sm leading-6" role="status">
+          This payment was refunded. {SHIPPING_AREA}
+        </p>
       </PageShell>
     );
   }

@@ -14,7 +14,7 @@ import {
   packageGroups,
   type OrderPackage,
 } from "@/lib/order-packages";
-import { confirmationNoticeKey, shipmentNoticeKey } from "@/lib/order-email";
+import { confirmationNoticeKey, shipmentNoticeKey, chargedOrderTotalCents, orderTaxCents } from "@/lib/order-email";
 import { lineItemLabel, lineOfferLabel, type EmailNotice, type PackageTracking } from "@/lib/order-status";
 import { getPaidOrder } from "@/lib/orders";
 import { isTestOrder } from "@/lib/sales";
@@ -56,6 +56,7 @@ async function OrderDetails({ params }: OrderPageProps) {
   const numbers = new Map(packages.map((item, index) => [item.id, index + 1]));
   const confirmation = order.emailNotices?.[confirmationNoticeKey()];
   const address = order.shippingAddress;
+  const taxCents = orderTaxCents(order);
   const titles = [
     ...new Set(packages.flatMap((item) => item.lines.map((line) => line.artworkTitle))),
   ];
@@ -122,19 +123,26 @@ async function OrderDetails({ params }: OrderPageProps) {
         />
       ) : null}
       {order.email ? <p className="mt-6 text-sm">{order.email}</p> : null}
-      <address className="mt-2 text-sm not-italic leading-6">
-        {address.name}
-        <br />
-        {address.line1}
-        {address.line2 ? (
-          <>
-            <br />
-            {address.line2}
-          </>
-        ) : null}
-        <br />
-        {address.city}, {address.state} {address.postalCode}
-      </address>
+      {address ? (
+        <address className="mt-2 text-sm not-italic leading-6">
+          {address.name}
+          <br />
+          {address.line1}
+          {address.line2 ? (
+            <>
+              <br />
+              {address.line2}
+            </>
+          ) : null}
+          <br />
+          {address.city}, {address.state} {address.postalCode}
+        </address>
+      ) : null}
+      <p className="mt-6 text-sm tabular-nums">Shipping {formatPrice(order.shippingCents / 100)}</p>
+      {taxCents === null ? null : (
+        <p className="text-sm tabular-nums">Tax {formatPrice(taxCents / 100)}</p>
+      )}
+      <p className="text-sm tabular-nums">Total {formatPrice(chargedOrderTotalCents(order) / 100)}</p>
     </>
   );
 }

@@ -37,7 +37,8 @@ function target() {
   }
 }
 
-function parseAddress(value: unknown): DeliveryAddress | null {
+function parseAddress(value: unknown): DeliveryAddress | null | "absent" {
+  if (value === undefined || value === null) return "absent";
   if (!isRecord(value)) return null;
   const checked = validateContiguousAddress({
     name: String(value.name ?? ""),
@@ -50,11 +51,19 @@ function parseAddress(value: unknown): DeliveryAddress | null {
   return checked.ok ? checked.address : null;
 }
 
+function parseCents(value: unknown, max: number): number | undefined | null {
+  if (value === undefined) return undefined;
+  if (!Number.isInteger(value) || Number(value) < 0 || Number(value) > max) return null;
+  return Number(value);
+}
+
 function parseOrder(value: unknown): PrintOrder {
   if (!isRecord(value)) throw new Error("Print order is invalid.");
 
   const status = value.status;
   const address = parseAddress(value.shippingAddress);
+  const taxCents = parseCents(value.taxCents, 50_000_000);
+  const chargedTotalCents = parseCents(value.chargedTotalCents, 50_000_000);
   const statuses = new Set<OrderStatus>(["pending", "paid", "canceled", "expired"]);
 
   if (
@@ -68,7 +77,11 @@ function parseOrder(value: unknown): PrintOrder {
     typeof value.shippingCents !== "number" ||
     typeof value.shipWindow !== "string" ||
     !statuses.has(status as OrderStatus) ||
-    !address ||
+    address === null ||
+    (status === "paid" && address === "absent") ||
+    taxCents === null ||
+    chargedTotalCents === null ||
+    (value.closedReason !== undefined && value.closedReason !== "outside-shipping-area") ||
     !Array.isArray(value.eventIds)
   ) {
     throw new Error("Print order is invalid.");
@@ -85,9 +98,13 @@ function parseOrder(value: unknown): PrintOrder {
     unitPriceCents: value.unitPriceCents,
     shippingCents: value.shippingCents,
     shipWindow: value.shipWindow,
-    shippingAddress: address,
     eventIds: value.eventIds.filter((item): item is string => typeof item === "string"),
   };
+
+  if (address !== "absent") order.shippingAddress = address;
+  if (taxCents !== undefined) order.taxCents = taxCents;
+  if (chargedTotalCents !== undefined) order.chargedTotalCents = chargedTotalCents;
+  if (value.closedReason === "outside-shipping-area") order.closedReason = value.closedReason;
 
   if (isPrintType(value.printType)) order.printType = value.printType;
   if (typeof value.paidAt === "string" && value.paidAt) order.paidAt = value.paidAt;
@@ -236,6 +253,10 @@ export async function recordOrderEvent(
     next: "paid" | "canceled" | "expired";
     at: string;
     email?: string;
+    shippingAddress?: DeliveryAddress;
+    taxCents?: number;
+    chargedTotalCents?: number;
+    closedReason?: "outside-shipping-area";
   },
 ): Promise<{ becamePaid: boolean; emailClaim: { claim: string; attempt: number } | null }> {
   const storage = target();

@@ -116,6 +116,17 @@ export function orderTotalCents(order: PrintOrder) {
   return merchandise + order.shippingCents;
 }
 
+/** Stripe's tax amount, or null when this order was saved before tax was recorded. */
+export function orderTaxCents(order: PrintOrder): number | null {
+  return typeof order.taxCents === "number" ? order.taxCents : null;
+}
+
+/** The amount Stripe charged. Older orders fall back to merchandise plus shipping. */
+export function chargedOrderTotalCents(order: PrintOrder) {
+  if (typeof order.chargedTotalCents === "number") return order.chargedTotalCents;
+  return orderTotalCents(order);
+}
+
 export function estimatedShipWindows(order: PrintOrder) {
   const windows = [
     ...new Set(
@@ -172,11 +183,13 @@ export function confirmationMessage(order: PrintOrder, preview: boolean): OrderE
   const lines = orderEmailLines(order);
   const described = lines.map(describeLine);
   const includesOriginal = lines.some((line) => line.kind === "original");
+  const taxCents = orderTaxCents(order);
   const sections = [
     includesOriginal ? "Your order is confirmed." : "Your print order is confirmed.",
     block("Order number", [order.id]),
     block(includesOriginal ? "Items" : "Prints", described.flat()),
-    block("Total", [formatPrice(orderTotalCents(order) / 100)]),
+    ...(taxCents === null ? [] : [block("Tax", [formatPrice(taxCents / 100)])]),
+    block("Total", [formatPrice(chargedOrderTotalCents(order) / 100)]),
     block("Estimated ship window", estimatedShipWindows(order)),
   ];
 

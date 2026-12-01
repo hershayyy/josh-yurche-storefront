@@ -60,7 +60,20 @@ export type PrintOrder = {
   shippingCents: number;
   /** The ship window shown on the page and at checkout. Empty when none was shown. */
   shipWindow: string;
-  shippingAddress: DeliveryAddress;
+  /**
+   * Delivery address used for fulfillment. Absent until Checkout collects it.
+   * Older paid orders always have one.
+   */
+  shippingAddress?: DeliveryAddress;
+  /**
+   * Stripe Tax amount in cents. Absent on orders placed before tax was saved.
+   * Zero is a calculated tax, not a missing one.
+   */
+  taxCents?: number;
+  /** Amount Stripe charged, including tax. Absent on orders placed before tax was saved. */
+  chargedTotalCents?: number;
+  /** Set when a paid Checkout address is outside the shipping area and the payment is refunded. */
+  closedReason?: "outside-shipping-area";
   email?: string;
   eventIds: string[];
   /** Set when the cart mixes in-stock prints and pre-orders. */
@@ -90,6 +103,10 @@ export function applyOrderEvent(
     next: "paid" | "canceled" | "expired";
     at: string;
     email?: string;
+    shippingAddress?: DeliveryAddress;
+    taxCents?: number;
+    chargedTotalCents?: number;
+    closedReason?: "outside-shipping-area";
   },
 ): PrintOrder {
   if (order.eventIds.includes(input.eventId)) return order;
@@ -105,11 +122,21 @@ export function applyOrderEvent(
       paidAt: order.paidAt ?? input.at,
       email: input.email || order.email,
       eventIds,
+      ...(input.shippingAddress ? { shippingAddress: input.shippingAddress } : {}),
+      ...(typeof input.taxCents === "number" ? { taxCents: input.taxCents } : {}),
+      ...(typeof input.chargedTotalCents === "number"
+        ? { chargedTotalCents: input.chargedTotalCents }
+        : {}),
     };
   }
 
   if (order.status !== "pending") return { ...order, eventIds };
-  return { ...order, status: input.next, eventIds };
+  return {
+    ...order,
+    status: input.next,
+    eventIds,
+    ...(input.closedReason ? { closedReason: input.closedReason } : {}),
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
