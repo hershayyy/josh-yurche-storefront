@@ -8,12 +8,10 @@ import {
   startCartCheckout,
 } from "@/app/cart/actions";
 import { ORIGINAL_LINE_ID, formatPrice } from "@/lib/artwork";
+import { SHIPPING_AREA } from "@/lib/contiguous-us";
 import { lineItemLabel, lineOfferLabel } from "@/lib/order-status";
-import { CONTIGUOUS_STATES } from "@/lib/contiguous-us";
 import type { CartLineQuote, ShippingPlan } from "@/lib/print-shipping";
 
-const fieldClass =
-  "mt-2 w-full border border-line bg-background px-3 py-3 text-base";
 const buttonClass =
   "inline-flex min-h-11 w-full items-center justify-center bg-foreground px-4 text-sm text-background disabled:opacity-60";
 
@@ -169,16 +167,12 @@ export function PrintCart({
               PRINT_PACKAGE_MAX_INCHES, and PRINT_TUBE_INSIDE_INCHES before checkout.
             </p>
           )}
-          <fieldset className="grid gap-4">
-            <legend className="text-sm">Delivery address</legend>
-            <p className="text-sm leading-6 text-muted">
-              Shipping covers the contiguous United States.
-            </p>
-            <AddressFields />
-          </fieldset>
+          <p className="text-sm leading-6">
+            {SHIPPING_AREA} Checkout collects the delivery address and calculates sales tax there.
+          </p>
           {selectedPlan ? (
             <p className="flex items-baseline justify-between gap-6 border-y border-line py-3 text-sm">
-              <span>Order total</span>
+              <span>Total before tax</span>
               <span className="tabular-nums">
                 {formatPrice((merchandiseCents + selectedPlan.shippingCents) / 100)}
               </span>
@@ -285,7 +279,7 @@ function PlanDetails({
       ))}
       <p className="tabular-nums">Shipping charge {formatPrice(plan.shippingCents / 100)}</p>
       <p className="tabular-nums">
-        Order total {formatPrice((merchandiseCents + plan.shippingCents) / 100)}
+        Total before tax {formatPrice((merchandiseCents + plan.shippingCents) / 100)}
       </p>
       {plan.savingsCents > 0 ? (
         <p>Save {formatPrice(plan.savingsCents / 100)} by waiting</p>
@@ -309,80 +303,4 @@ function whenText(
   }
   if (shipment.fulfillment === "pack") return "Ready to ship";
   return shipment.shipWindow || "Ships when the print is ready";
-}
-
-function AddressFields() {
-  return (
-    <>
-      <label className="block text-sm" htmlFor="cart-name">
-        Name
-        <input id="cart-name" name="name" autoComplete="name" required maxLength={60} className={fieldClass} />
-      </label>
-      <label className="block text-sm" htmlFor="cart-line1">
-        Street address
-        <input
-          id="cart-line1"
-          name="line1"
-          autoComplete="address-line1"
-          required
-          maxLength={80}
-          className={fieldClass}
-        />
-      </label>
-      <label className="block text-sm" htmlFor="cart-line2">
-        Apartment, suite
-        <span className="text-muted"> (optional)</span>
-        <input
-          id="cart-line2"
-          name="line2"
-          autoComplete="address-line2"
-          maxLength={40}
-          className={fieldClass}
-        />
-      </label>
-      <label className="block text-sm" htmlFor="cart-city">
-        City
-        <input
-          id="cart-city"
-          name="city"
-          autoComplete="address-level2"
-          required
-          maxLength={40}
-          className={fieldClass}
-        />
-      </label>
-      <label className="block text-sm" htmlFor="cart-state">
-        State
-        <select
-          id="cart-state"
-          name="state"
-          autoComplete="address-level1"
-          required
-          defaultValue=""
-          className={fieldClass}
-        >
-          <option value="" disabled>
-            Choose a state
-          </option>
-          {CONTIGUOUS_STATES.map(([code, name]) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="block text-sm" htmlFor="cart-zip">
-        ZIP code
-        <input
-          id="cart-zip"
-          name="postalCode"
-          autoComplete="postal-code"
-          inputMode="numeric"
-          required
-          maxLength={10}
-          className={fieldClass}
-        />
-      </label>
-    </>
-  );
 }

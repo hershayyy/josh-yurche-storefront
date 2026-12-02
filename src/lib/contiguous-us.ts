@@ -63,6 +63,35 @@ export const CONTIGUOUS_STATES: readonly (readonly [string, string])[] = [
 
 const STATE_CODES = new Set(CONTIGUOUS_STATES.map(([code]) => code));
 
+const STATE_NAMES = new Map<string, string>(
+  [
+    ...CONTIGUOUS_STATES,
+    ["AK", "Alaska"],
+    ["HI", "Hawaii"],
+    ["PR", "Puerto Rico"],
+    ["GU", "Guam"],
+    ["VI", "Virgin Islands"],
+    ["AS", "American Samoa"],
+    ["MP", "Northern Mariana Islands"],
+  ].map(([code, name]) => [name.toLowerCase(), code]),
+);
+
+const STATE_ALIASES = new Map<string, string>([
+  ["washington dc", "DC"],
+  ["washington, dc", "DC"],
+]);
+
+/** Checkout can offer the United States, and this store ships within this area. */
+export const SHIPPING_AREA =
+  "Shipping is available in the contiguous United States and Washington, DC.";
+
+export function normalizeUsState(value: string) {
+  const trimmed = value.trim().replace(/\./g, "").replace(/\s+/g, " ");
+  if (/^[A-Za-z]{2}$/.test(trimmed)) return trimmed.toUpperCase();
+  const name = trimmed.toLowerCase();
+  return STATE_ALIASES.get(name) ?? STATE_NAMES.get(name) ?? trimmed.toUpperCase();
+}
+
 /** ZIP prefixes for Alaska, Hawaii, and U.S. territories. */
 const NON_CONTIGUOUS_ZIPS = new Set([
   "006",
@@ -80,7 +109,7 @@ const NON_CONTIGUOUS_ZIPS = new Set([
 ]);
 
 const SHIPPING_LIMIT =
-  "Print shipping is only available in the contiguous United States.";
+  "Shipping is only available in the contiguous United States and Washington, DC.";
 
 function clean(value: string, max: number) {
   return value.trim().replace(/\s+/g, " ").slice(0, max);

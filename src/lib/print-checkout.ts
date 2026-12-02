@@ -4,7 +4,12 @@ import { headers } from "next/headers";
 import type Stripe from "stripe";
 import { AdminError } from "@/lib/admin-error";
 import { readCart, resolveCart } from "@/lib/cart";
-import { validateContiguousAddress, type DeliveryAddress } from "@/lib/contiguous-us";
+import {
+  normalizeUsState,
+  SHIPPING_AREA,
+  validateContiguousAddress,
+  type DeliveryAddress,
+} from "@/lib/contiguous-us";
 import {
   encodeShipments,
   lineItemLabel,
@@ -80,17 +85,6 @@ export async function createCartCheckout(formData: FormData): Promise<string> {
 
   if (!plan) throw new AdminError("Choose how these prints should ship.");
 
-  const checked = validateContiguousAddress({
-    name: text(formData, "name"),
-    line1: text(formData, "line1"),
-    line2: text(formData, "line2"),
-    city: text(formData, "city"),
-    state: text(formData, "state"),
-    postalCode: text(formData, "postalCode"),
-  });
-
-  if (!checked.ok) throw new AdminError(checked.error);
-
   const shipments = orderShipments(plan);
   const lines = shipments.flatMap((shipment) => shipment.lines);
   const summary = summarizeLines(lines);
@@ -116,7 +110,6 @@ export async function createCartCheckout(formData: FormData): Promise<string> {
     unitPriceCents: summary.unitPriceCents,
     shippingCents: plan.shippingCents,
     shipWindow: summary.shipWindow,
-    shippingAddress: checked.address,
     eventIds: [],
     shipments,
   };
@@ -131,24 +124,12 @@ export async function createCartCheckout(formData: FormData): Promise<string> {
     unitPriceCents: String(order.unitPriceCents),
     shippingCents: String(order.shippingCents),
     shipWindow: order.shipWindow.slice(0, 450),
-    address: addressMetadata(checked.address),
     ...encoded,
   };
 
   if (shippingChoice) metadata.shippingChoice = shippingChoice;
 
   const origin = await requestOrigin();
-  const includesOriginal = lines.some((line) => line.kind === "original");
-  const shippingDescription = [
-    shippingChoice === "wait-together"
-      ? "Wait and ship together. Contiguous United States"
-      : shippingChoice === "ship-as-available"
-        ? "Ship as available. Contiguous United States"
-        : "Contiguous United States",
-    includesOriginal ? "The original ships in its own package." : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
 
   const originalSlugs = [
     ...new Set(lines.filter((line) => line.kind === "original").map((line) => line.artworkSlug)),
@@ -157,43 +138,45 @@ export async function createCartCheckout(formData: FormData): Promise<string> {
 
   try {
     await reserveOriginals(originalSlugs, order.id);
+    // Checkout collects the delivery address. PaymentIntent shipping cannot be
+    // used for automatic tax, so the cart does not send a second address.
     session = await stripeClient().checkout.sessions.create({
       mode: "payment",
       client_reference_id: order.id,
       success_url: `${origin}/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/cart?checkout=canceled`,
-      line_items: [
-        ...lines.map((line) => ({
-          quantity: line.quantity,
-          price_data: {
-            currency: "usd" as const,
-            unit_amount: line.unitPriceCents,
-            product_data: {
-              name: `${line.artworkTitle} — ${lineItemLabel(line)}`.slice(0, 200),
-              description: lineDescription(line).slice(0, 500),
-            },
+      automatic_tax: { enabled: true },
+      shipping_address_collection: { allowed_countries: ["US"] },
+      custom_text: {
+        shipping_address: { message: SHIPPING_AREA },
+      },
+      shipping_options: [
+        {
+          shipping_rate_data: {
+            type: "fixed_amount",
+            display_name: shippingRateName(shippingChoice),
+            fixed_amount: { amount: plan.shippingCents, currency: "usd" },
+            tax_behavior: "exclusive",
+            tax_code: "txcd_92010001",
           },
-        })),
-        ...(plan.shippingCents > 0
-          ? [
-              {
-                quantity: 1,
-                price_data: {
-                  currency: "usd" as const,
-                  unit_amount: plan.shippingCents,
-                  product_data: {
-                    name: "Shipping",
-                    description: shippingDescription,
-                  },
-                },
-              },
-            ]
-          : []),
+        },
       ],
+      line_items: lines.map((line) => ({
+        quantity: line.quantity,
+        price_data: {
+          currency: "usd" as const,
+          unit_amount: line.unitPriceCents,
+          tax_behavior: "exclusive" as const,
+          product_data: {
+            name: `${line.artworkTitle} — ${lineItemLabel(line)}`.slice(0, 200),
+            description: lineDescription(line).slice(0, 500),
+            tax_code: "txcd_99999999",
+          },
+        },
+      })),
       metadata,
       payment_intent_data: {
         metadata: { orderId: order.id },
-        shipping: stripeShipping(checked.address),
       },
     });
     if (!session.url || !isAcceptedSessionId(session.id)) {
@@ -216,24 +199,10 @@ export async function createCartCheckout(formData: FormData): Promise<string> {
   }
 }
 
-function addressMetadata(address: DeliveryAddress) {
-  const encoded = JSON.stringify(address);
-  if (encoded.length > 500) throw new AdminError("Enter a shorter delivery address.");
-  return encoded;
-}
-
-function stripeShipping(address: DeliveryAddress) {
-  return {
-    name: address.name,
-    address: {
-      line1: address.line1,
-      line2: address.line2 || undefined,
-      city: address.city,
-      state: address.state,
-      postal_code: address.postalCode,
-      country: "US" as const,
-    },
-  };
+function shippingRateName(choice: ShippingChoice | undefined) {
+  if (choice === "wait-together") return "Shipping, held to ship together";
+  if (choice === "ship-as-available") return "Shipping, as available";
+  return "Shipping";
 }
 
 function lineDescription(line: OrderLine) {
@@ -276,7 +245,6 @@ function sessionCartOrder(
 
   if (
     !shipments ||
-    !address ||
     !metadata.orderId ||
     !isAcceptedSessionId(session.id) ||
     !Number.isInteger(shippingCents) ||
@@ -299,10 +267,11 @@ function sessionCartOrder(
     unitPriceCents,
     shippingCents,
     shipWindow: metadata.shipWindow ?? summary.shipWindow,
-    shippingAddress: address,
     eventIds: [],
     shipments,
   };
+
+  if (address) order.shippingAddress = address;
 
   if (choice === "ship-as-available" || choice === "wait-together") {
     order.shippingChoice = choice;
@@ -383,6 +352,88 @@ function sessionOrder(session: Stripe.Checkout.Session): PrintOrder | null {
   };
 }
 
+type PaidCheckout =
+  | {
+      kind: "ready";
+      email?: string;
+      address?: DeliveryAddress;
+      taxCents?: number;
+      chargedTotalCents?: number;
+    }
+  | { kind: "outside"; session: Stripe.Checkout.Session };
+
+async function paidCheckout(
+  eventSession: Stripe.Checkout.Session,
+  fallback: PrintOrder,
+): Promise<PaidCheckout> {
+  const session = await stripeClient().checkout.sessions.retrieve(eventSession.id);
+  if (session.payment_status !== "paid") {
+    throw new Error("Checkout payment is not complete.");
+  }
+
+  const collected = readCollectedAddress(session);
+  const email = session.customer_details?.email || undefined;
+
+  if (collected.kind === "outside") return { kind: "outside", session };
+
+  if (collected.kind === "missing") {
+    if (fallback.shippingAddress) return { kind: "ready", email };
+    throw new Error("Checkout session is missing a delivery address.");
+  }
+
+  if (session.automatic_tax.status && session.automatic_tax.status !== "complete") {
+    throw new Error("Stripe tax calculation is not complete.");
+  }
+
+  const taxCents = session.total_details?.amount_tax;
+  const chargedTotalCents = session.amount_total;
+  if (
+    typeof taxCents !== "number" ||
+    typeof chargedTotalCents !== "number" ||
+    !Number.isInteger(taxCents) ||
+    !Number.isInteger(chargedTotalCents) ||
+    taxCents < 0 ||
+    taxCents > 50_000_000 ||
+    chargedTotalCents < 0 ||
+    chargedTotalCents > 50_000_000
+  ) {
+    throw new Error("Stripe tax total is missing.");
+  }
+
+  return { kind: "ready", email, address: collected.address, taxCents, chargedTotalCents };
+}
+
+function readCollectedAddress(
+  session: Stripe.Checkout.Session,
+): { kind: "missing" } | { kind: "outside" } | { kind: "ok"; address: DeliveryAddress } {
+  const details = session.collected_information?.shipping_details;
+  if (!details?.address) return { kind: "missing" };
+
+  if (details.address.country && details.address.country !== "US") return { kind: "outside" };
+
+  const checked = validateContiguousAddress({
+    name: details.name ?? "",
+    line1: details.address.line1 ?? "",
+    line2: details.address.line2 ?? "",
+    city: details.address.city ?? "",
+    state: normalizeUsState(details.address.state ?? ""),
+    postalCode: details.address.postal_code ?? "",
+  });
+
+  return checked.ok ? { kind: "ok", address: checked.address } : { kind: "outside" };
+}
+
+async function refundOutsideArea(session: Stripe.Checkout.Session) {
+  const paymentIntent = session.payment_intent;
+  const id = typeof paymentIntent === "string" ? paymentIntent : paymentIntent?.id;
+  if (!id) throw new Error("Paid checkout has no payment to refund.");
+
+  await stripeClient().refunds.create(
+    { payment_intent: id },
+    { idempotencyKey: `outside-shipping-${session.id}`.slice(0, 255) },
+  );
+}
+
 export async function handleStripeEvent(event: Stripe.Event) {
   if (
     event.type !== "checkout.session.completed" &&
@@ -401,7 +452,6 @@ export async function handleStripeEvent(event: Stripe.Event) {
   if (!fallback) return;
 
   const at = new Date().toISOString();
-  const email = session.customer_details?.email || undefined;
 
   const originalSlugs = [
     ...new Set(
@@ -430,12 +480,43 @@ export async function handleStripeEvent(event: Stripe.Event) {
 
   if (session.payment_status !== "paid") return;
 
-  const { emailClaim } = await recordOrderEvent(fallback, {
-    eventId: event.id,
-    next: "paid",
-    at,
-    email,
-  });
+  let emailClaim: { claim: string; attempt: number } | null;
+
+  if (existing?.status === "paid") {
+    ({ emailClaim } = await recordOrderEvent(fallback, {
+      eventId: event.id,
+      next: "paid",
+      at,
+      email: session.customer_details?.email || undefined,
+    }));
+  } else {
+    const paid = await paidCheckout(session, fallback);
+    if (paid.kind === "outside") {
+      await refundOutsideArea(paid.session);
+      await recordOrderEvent(fallback, {
+        eventId: event.id,
+        next: "canceled",
+        at,
+        closedReason: "outside-shipping-area",
+      });
+      const saved = await getOrderBySession(session.id);
+      if (saved?.status !== "paid") {
+        await releaseOriginalReservation(originalSlugs, fallback.id, session.id);
+      }
+      return;
+    }
+
+    ({ emailClaim } = await recordOrderEvent(fallback, {
+      eventId: event.id,
+      next: "paid",
+      at,
+      email: paid.email,
+      shippingAddress: paid.address,
+      taxCents: paid.taxCents,
+      chargedTotalCents: paid.chargedTotalCents,
+    }));
+  }
+
   await sellOriginals(originalSlugs, fallback.id, session.id);
 
   try {
