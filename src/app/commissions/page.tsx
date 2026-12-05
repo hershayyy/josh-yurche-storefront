@@ -4,8 +4,7 @@ import { PageShell, PageTitle } from "@/components/page-shell";
 
 export const metadata: Metadata = {
   title: "Commissions",
-  description:
-    "Commission request preview for Josh Yurche. Submissions are not enabled yet.",
+  description: "Request a commission from Josh Yurche.",
 };
 
 export default function CommissionsPage() {
@@ -13,8 +12,7 @@ export default function CommissionsPage() {
     <PageShell narrow>
       <PageTitle>Commissions</PageTitle>
       <p className="mt-4 text-base leading-7">
-        Tell Josh about a project. The form shows the details a request will
-        include.
+        Tell Josh about a project. He replies by email.
       </p>
       <CommissionForm />
     </PageShell>
