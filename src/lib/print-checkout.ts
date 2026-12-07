@@ -6,13 +6,14 @@ import { AdminError } from "@/lib/admin-error";
 import { readCart, resolveCart } from "@/lib/cart";
 import {
   normalizeUsState,
-  SHIPPING_AREA,
-  validateContiguousAddress,
+  shippingAreaMessage,
+  validateDeliveryAddress,
   type DeliveryAddress,
 } from "@/lib/contiguous-us";
 import {
   encodeShipments,
   lineItemLabel,
+  orderIncludesOriginal,
   shipmentsFromMetadata,
   type OrderLine,
   type PrintOrder,
@@ -148,7 +149,7 @@ export async function createCartCheckout(formData: FormData): Promise<string> {
       automatic_tax: { enabled: true },
       shipping_address_collection: { allowed_countries: ["US"] },
       custom_text: {
-        shipping_address: { message: SHIPPING_AREA },
+        shipping_address: { message: shippingAreaMessage(originalSlugs.length > 0) },
       },
       shipping_options: [
         {
@@ -239,7 +240,7 @@ function sessionCartOrder(
   metadata: Record<string, string>,
 ): PrintOrder | null {
   const shipments = shipmentsFromMetadata(metadata);
-  const address = addressFromMetadata(metadata.address);
+  const address = addressFromMetadata(metadata.address, orderIncludesOriginal({ shipments: shipments ?? undefined }));
   const shippingCents = Number(metadata.shippingCents);
   const unitPriceCents = Number(metadata.unitPriceCents);
 
@@ -280,7 +281,10 @@ function sessionCartOrder(
   return order;
 }
 
-function addressFromMetadata(value: string | undefined): DeliveryAddress | null {
+function addressFromMetadata(
+  value: string | undefined,
+  includesOriginal: boolean,
+): DeliveryAddress | null {
   if (!value) return null;
 
   let addressJson: unknown;
@@ -291,14 +295,17 @@ function addressFromMetadata(value: string | undefined): DeliveryAddress | null 
     return null;
   }
 
-  const checked = validateContiguousAddress({
-    name: String((addressJson as { name?: unknown }).name ?? ""),
-    line1: String((addressJson as { line1?: unknown }).line1 ?? ""),
-    line2: String((addressJson as { line2?: unknown }).line2 ?? ""),
-    city: String((addressJson as { city?: unknown }).city ?? ""),
-    state: String((addressJson as { state?: unknown }).state ?? ""),
-    postalCode: String((addressJson as { postalCode?: unknown }).postalCode ?? ""),
-  });
+  const checked = validateDeliveryAddress(
+    {
+      name: String((addressJson as { name?: unknown }).name ?? ""),
+      line1: String((addressJson as { line1?: unknown }).line1 ?? ""),
+      line2: String((addressJson as { line2?: unknown }).line2 ?? ""),
+      city: String((addressJson as { city?: unknown }).city ?? ""),
+      state: String((addressJson as { state?: unknown }).state ?? ""),
+      postalCode: String((addressJson as { postalCode?: unknown }).postalCode ?? ""),
+    },
+    includesOriginal,
+  );
 
   return checked.ok ? checked.address : null;
 }
@@ -320,14 +327,17 @@ function sessionOrder(session: Stripe.Checkout.Session): PrintOrder | null {
     return null;
   }
 
-  const checked = validateContiguousAddress({
-    name: String((addressJson as { name?: unknown }).name ?? ""),
-    line1: String((addressJson as { line1?: unknown }).line1 ?? ""),
-    line2: String((addressJson as { line2?: unknown }).line2 ?? ""),
-    city: String((addressJson as { city?: unknown }).city ?? ""),
-    state: String((addressJson as { state?: unknown }).state ?? ""),
-    postalCode: String((addressJson as { postalCode?: unknown }).postalCode ?? ""),
-  });
+  const checked = validateDeliveryAddress(
+    {
+      name: String((addressJson as { name?: unknown }).name ?? ""),
+      line1: String((addressJson as { line1?: unknown }).line1 ?? ""),
+      line2: String((addressJson as { line2?: unknown }).line2 ?? ""),
+      city: String((addressJson as { city?: unknown }).city ?? ""),
+      state: String((addressJson as { state?: unknown }).state ?? ""),
+      postalCode: String((addressJson as { postalCode?: unknown }).postalCode ?? ""),
+    },
+    false,
+  );
 
   if (!checked.ok || !isAcceptedSessionId(session.id)) return null;
 
@@ -371,7 +381,7 @@ async function paidCheckout(
     throw new Error("Checkout payment is not complete.");
   }
 
-  const collected = readCollectedAddress(session);
+  const collected = readCollectedAddress(session, orderIncludesOriginal(fallback));
   const email = session.customer_details?.email || undefined;
 
   if (collected.kind === "outside") return { kind: "outside", session };
@@ -405,20 +415,24 @@ async function paidCheckout(
 
 function readCollectedAddress(
   session: Stripe.Checkout.Session,
+  includesOriginal: boolean,
 ): { kind: "missing" } | { kind: "outside" } | { kind: "ok"; address: DeliveryAddress } {
   const details = session.collected_information?.shipping_details;
   if (!details?.address) return { kind: "missing" };
 
   if (details.address.country && details.address.country !== "US") return { kind: "outside" };
 
-  const checked = validateContiguousAddress({
-    name: details.name ?? "",
-    line1: details.address.line1 ?? "",
-    line2: details.address.line2 ?? "",
-    city: details.address.city ?? "",
-    state: normalizeUsState(details.address.state ?? ""),
-    postalCode: details.address.postal_code ?? "",
-  });
+  const checked = validateDeliveryAddress(
+    {
+      name: details.name ?? "",
+      line1: details.address.line1 ?? "",
+      line2: details.address.line2 ?? "",
+      city: details.address.city ?? "",
+      state: normalizeUsState(details.address.state ?? ""),
+      postalCode: details.address.postal_code ?? "",
+    },
+    includesOriginal,
+  );
 
   return checked.ok ? { kind: "ok", address: checked.address } : { kind: "outside" };
 }

@@ -81,9 +81,17 @@ const STATE_ALIASES = new Map<string, string>([
   ["washington, dc", "DC"],
 ]);
 
-/** Checkout can offer the United States, and this store ships within this area. */
-export const SHIPPING_AREA =
-  "Shipping is available in the contiguous United States and Washington, DC.";
+/** Orders that include an original painting, including a mixed cart. */
+export const ORIGINAL_SHIPPING_AREA =
+  "Orders with an original painting ship to the contiguous United States and Washington, DC.";
+
+/** Print-only orders. Alaska and Hawaii use the same print shipping rates. */
+export const PRINT_SHIPPING_AREA =
+  "Prints ship to the contiguous United States, Washington, DC, Alaska, and Hawaii.";
+
+export function shippingAreaMessage(includesOriginal: boolean) {
+  return includesOriginal ? ORIGINAL_SHIPPING_AREA : PRINT_SHIPPING_AREA;
+}
 
 export function normalizeUsState(value: string) {
   const trimmed = value.trim().replace(/\./g, "").replace(/\s+/g, " ");
@@ -92,53 +100,60 @@ export function normalizeUsState(value: string) {
   return STATE_ALIASES.get(name) ?? STATE_NAMES.get(name) ?? trimmed.toUpperCase();
 }
 
-/** ZIP prefixes for Alaska, Hawaii, and U.S. territories. */
-const NON_CONTIGUOUS_ZIPS = new Set([
-  "006",
-  "007",
-  "008",
-  "009",
-  "967",
-  "968",
-  "969",
-  "995",
-  "996",
-  "997",
-  "998",
-  "999",
-]);
-
-const SHIPPING_LIMIT =
-  "Shipping is only available in the contiguous United States and Washington, DC.";
+/** ZIP prefixes for U.S. territories. American Samoa uses 96799, inside the Hawaii range. */
+const TERRITORY_ZIP_PREFIXES = new Set(["006", "007", "008", "009", "969"]);
+const ALASKA_ZIP_PREFIXES = new Set(["995", "996", "997", "998", "999"]);
+const HAWAII_ZIP_PREFIXES = new Set(["967", "968"]);
 
 function clean(value: string, max: number) {
   return value.trim().replace(/\s+/g, " ").slice(0, max);
 }
 
-export function validateContiguousAddress(input: {
-  name: string;
-  line1: string;
-  line2: string;
-  city: string;
-  state: string;
-  postalCode: string;
-}): { ok: true; address: DeliveryAddress } | { ok: false; error: string } {
+function zipMatchesState(state: string, postalCode: string) {
+  if (postalCode.startsWith("96799") || TERRITORY_ZIP_PREFIXES.has(postalCode.slice(0, 3))) {
+    return false;
+  }
+
+  const prefix = postalCode.slice(0, 3);
+  if (state === "AK") return ALASKA_ZIP_PREFIXES.has(prefix);
+  if (state === "HI") return HAWAII_ZIP_PREFIXES.has(prefix);
+  if (!STATE_CODES.has(state)) return false;
+  return !ALASKA_ZIP_PREFIXES.has(prefix) && !HAWAII_ZIP_PREFIXES.has(prefix);
+}
+
+/**
+ * Accept a Stripe delivery address for this order.
+ * Print-only orders may use Alaska or Hawaii. An original, including a mixed cart, may not.
+ */
+export function validateDeliveryAddress(
+  input: {
+    name: string;
+    line1: string;
+    line2: string;
+    city: string;
+    state: string;
+    postalCode: string;
+  },
+  includesOriginal: boolean,
+): { ok: true; address: DeliveryAddress } | { ok: false; error: string } {
   const name = clean(input.name, 60);
   const line1 = clean(input.line1, 80);
   const line2 = clean(input.line2, 40);
   const city = clean(input.city, 40);
   const state = input.state.trim().toUpperCase();
   const postalCode = input.postalCode.trim();
+  const stateAllowed =
+    STATE_CODES.has(state) || (!includesOriginal && (state === "AK" || state === "HI"));
 
   if (!name) return { ok: false, error: "Enter the recipient name." };
   if (!line1) return { ok: false, error: "Enter a street address." };
   if (!city) return { ok: false, error: "Enter a city." };
-  if (!STATE_CODES.has(state)) return { ok: false, error: SHIPPING_LIMIT };
+  if (!stateAllowed) return { ok: false, error: shippingAreaMessage(includesOriginal) };
   if (!/^\d{5}(?:-\d{4})?$/.test(postalCode)) {
     return { ok: false, error: "Enter a 5-digit ZIP code." };
   }
-  if (NON_CONTIGUOUS_ZIPS.has(postalCode.slice(0, 3))) {
-    return { ok: false, error: SHIPPING_LIMIT };
+  if (!zipMatchesState(state, postalCode)) {
+    return { ok: false, error: shippingAreaMessage(includesOriginal) };
   }
 
   return {
@@ -153,4 +168,15 @@ export function validateContiguousAddress(input: {
       country: "US",
     },
   };
+}
+
+export function validateContiguousAddress(input: {
+  name: string;
+  line1: string;
+  line2: string;
+  city: string;
+  state: string;
+  postalCode: string;
+}) {
+  return validateDeliveryAddress(input, true);
 }
