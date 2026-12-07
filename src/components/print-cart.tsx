@@ -8,7 +8,7 @@ import {
   startCartCheckout,
 } from "@/app/cart/actions";
 import { ORIGINAL_LINE_ID, formatPrice } from "@/lib/artwork";
-import { SHIPPING_AREA } from "@/lib/contiguous-us";
+import { shippingAreaMessage } from "@/lib/contiguous-us";
 import { lineItemLabel, lineOfferLabel } from "@/lib/order-status";
 import type { CartLineQuote, ShippingPlan } from "@/lib/print-shipping";
 
@@ -168,7 +168,8 @@ export function PrintCart({
             </p>
           )}
           <p className="text-sm leading-6">
-            {SHIPPING_AREA} Checkout collects the delivery address and calculates sales tax there.
+            {shippingAreaMessage(lines.some((line) => line.kind === "original"))} Checkout
+            collects the delivery address and calculates sales tax there.
           </p>
           {selectedPlan ? (
             <p className="flex items-baseline justify-between gap-6 border-y border-line py-3 text-sm">

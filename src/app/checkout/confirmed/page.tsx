@@ -11,7 +11,8 @@ import {
   SETTLED_COOKIE,
 } from "@/lib/cart-release";
 import { getOrderBySession } from "@/lib/orders";
-import { SHIPPING_AREA } from "@/lib/contiguous-us";
+import { shippingAreaMessage } from "@/lib/contiguous-us";
+import { orderIncludesOriginal } from "@/lib/order-status";
 import { isAcceptedSessionId } from "@/lib/store-mode";
 
 export const metadata: Metadata = {
@@ -74,7 +75,7 @@ async function ConfirmedDetails({ searchParams }: ConfirmedPageProps) {
       <PageShell narrow>
         <PageTitle>Order</PageTitle>
         <p className="mt-4 text-sm leading-6" role="status">
-          This payment was refunded. {SHIPPING_AREA}
+          This payment was refunded. {shippingAreaMessage(orderIncludesOriginal(order))}
         </p>
       </PageShell>
     );

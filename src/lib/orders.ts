@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { neon } from "@neondatabase/serverless";
 import { AdminError } from "@/lib/admin-error";
-import { validateContiguousAddress, type DeliveryAddress } from "@/lib/contiguous-us";
+import { validateDeliveryAddress, type DeliveryAddress } from "@/lib/contiguous-us";
 import { applyEmailClaim, beginEmailClaim, confirmationNoticeKey, type EmailMode } from "@/lib/order-email";
 import {
   applyOrderEvent,
@@ -40,14 +40,17 @@ function target() {
 function parseAddress(value: unknown): DeliveryAddress | null | "absent" {
   if (value === undefined || value === null) return "absent";
   if (!isRecord(value)) return null;
-  const checked = validateContiguousAddress({
-    name: String(value.name ?? ""),
-    line1: String(value.line1 ?? ""),
-    line2: String(value.line2 ?? ""),
-    city: String(value.city ?? ""),
-    state: String(value.state ?? ""),
-    postalCode: String(value.postalCode ?? ""),
-  });
+  const checked = validateDeliveryAddress(
+    {
+      name: String(value.name ?? ""),
+      line1: String(value.line1 ?? ""),
+      line2: String(value.line2 ?? ""),
+      city: String(value.city ?? ""),
+      state: String(value.state ?? ""),
+      postalCode: String(value.postalCode ?? ""),
+    },
+    false,
+  );
   return checked.ok ? checked.address : null;
 }
 

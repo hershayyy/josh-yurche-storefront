@@ -92,6 +92,12 @@ export type PrintOrder = {
   emailNotices?: Record<string, EmailNotice>;
 };
 
+export function orderIncludesOriginal(order: Pick<PrintOrder, "shipments">) {
+  return (order.shipments ?? []).some((shipment) =>
+    shipment.lines.some((line) => line.kind === "original"),
+  );
+}
+
 /**
  * Paid is final. A repeated or later non-payment event cannot create a second
  * order or remove a paid order from the shipping queue.
