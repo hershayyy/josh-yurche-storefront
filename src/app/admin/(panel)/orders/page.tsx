@@ -15,7 +15,8 @@ import {
 import { lineItemLabel, lineOfferLabel, type PrintOrder } from "@/lib/order-status";
 import { listPaidOrders } from "@/lib/orders";
 import { isTestOrder, parseSalesRange, salesReport, type SalesTotals } from "@/lib/sales";
-import { packageRates, type PackageRates } from "@/lib/shipping-rate";
+import { packageRates } from "@/lib/shipping-rate";
+import { storeTarget } from "@/lib/store-mode";
 
 export const metadata: Metadata = {
   title: "Paid orders",
@@ -28,7 +29,7 @@ const paidDate = new Intl.DateTimeFormat("en-US", {
 });
 
 type PaidOrdersPageProps = {
-  searchParams: Promise<{ from?: string | string[]; to?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export default function PaidOrdersPage({ searchParams }: PaidOrdersPageProps) {
@@ -58,29 +59,118 @@ async function PaidOrders({ searchParams }: PaidOrdersPageProps) {
     ? `/admin/orders/export?${exportQuery.toString()}`
     : "/admin/orders/export";
 
+  const requestedStatus = one(query.status);
+  const status = requestedStatus === "shipped" || requestedStatus === "all" ? requestedStatus : "open";
+  const sort = one(query.sort) === "newest" ? "newest" : "oldest";
+  const queue = orders.map((order) => {
+    const packages = orderPackages(order, rates);
+    const tracking = order.packageTracking ?? [];
+    const progress = order.shippedAt ? "shipped" : fulfillmentState(packages, tracking);
+    return { order, packages, progress };
+  });
+  const visible = queue.filter(({ progress }) =>
+    status === "all" || (progress === "shipped") === (status === "shipped"),
+  );
+  visible.sort((a, b) => {
+    const difference =
+      Date.parse(a.order.paidAt ?? a.order.createdAt) -
+      Date.parse(b.order.paidAt ?? b.order.createdAt);
+    return (sort === "newest" ? -difference : difference) || a.order.id.localeCompare(b.order.id);
+  });
+  const isProduction = storeTarget() === "production";
+  const open = queue.filter(({ order, progress }) =>
+    progress !== "shipped" && (!isProduction || !isTestOrder(order)),
+  );
+  const quantities = new Map<string, { title: string; item: string; quantity: number }>();
+  for (const { order, packages } of open) {
+    const groups = packageGroups(packages, order.packageTracking ?? []);
+    for (const { lines } of [...groups.pack, ...groups.hold]) {
+      for (const line of lines) {
+        const item = lineItemLabel(line);
+        const key = JSON.stringify([line.artworkSlug, line.artworkTitle, item]);
+        const row = quantities.get(key);
+        if (row) row.quantity += line.quantity;
+        else quantities.set(key, { title: line.artworkTitle, item, quantity: line.quantity });
+      }
+    }
+  }
+  const rows = [...quantities].sort(([, a], [, b]) =>
+    a.title.localeCompare(b.title) || a.item.localeCompare(b.item, "en", { numeric: true }),
+  );
+
   return (
     <>
       <PageTitle>Paid orders</PageTitle>
-      <p className="mt-3 text-sm leading-6 text-muted">
-        Only paid print orders are listed. Canceled and unfinished checkouts stay
-        out of this queue.
-      </p>
+      <section className="mt-6 border border-line p-4" aria-labelledby="open-orders-heading">
+        <h2 id="open-orders-heading" className="font-serif text-xl tracking-tight">
+          Open orders <span className="tabular-nums">({open.length})</span>
+        </h2>
+        <p className="mt-1 text-sm leading-6 text-muted">
+          {isProduction ? "Live orders only. " : ""}
+          Includes pre-orders on hold and items left on partly shipped orders.
+        </p>
+        {rows.length ? (
+          <table className="mt-3 w-full text-left text-sm">
+            <thead className="border-b border-line">
+              <tr>
+                <th scope="col" className="py-2 pr-3">Artwork</th>
+                <th scope="col" className="py-2 pr-3">Type and size</th>
+                <th scope="col" className="py-2 text-right">Qty to ship</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {rows.map(([key, row]) => (
+                <tr key={key}>
+                  <td className="py-2 pr-3">{row.title}</td>
+                  <td className="py-2 pr-3">{row.item}</td>
+                  <td className="py-2 text-right tabular-nums">{row.quantity}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p className="mt-3 text-sm text-muted">Nothing waiting to ship.</p>}
+      </section>
+
+      <form method="get" className="mt-6 flex flex-wrap items-end gap-3">
+        {range.from ? <input type="hidden" name="from" value={range.from} /> : null}
+        {range.to ? <input type="hidden" name="to" value={range.to} /> : null}
+        <label className="grid gap-1 text-sm">
+          Shipping status
+          <select name="status" defaultValue={status} className="min-h-11 border border-line bg-background px-3">
+            <option value="open">Open</option>
+            <option value="shipped">Shipped</option>
+            <option value="all">All</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          Paid date
+          <select name="sort" defaultValue={sort} className="min-h-11 border border-line bg-background px-3">
+            <option value="oldest">Oldest first</option>
+            <option value="newest">Newest first</option>
+          </select>
+        </label>
+        <button type="submit" className="min-h-11 border border-line px-4 text-sm">
+          Apply
+        </button>
+      </form>
+      {visible.length === 0 ? (
+        <p className="mt-6 text-sm text-muted">No {status === "all" ? "paid" : status} orders.</p>
+      ) : (
+        <ul className="mt-6 divide-y divide-line border-y border-line">
+          {visible.map(({ order, packages, progress }) => (
+            <PaidOrder key={order.id} order={order} packages={packages} progress={progress} />
+          ))}
+        </ul>
+      )}
       <SalesSummary
         from={range.from ?? ""}
         to={range.to ?? ""}
         live={report.live}
         test={report.test}
         exportHref={exportHref}
+        status={status}
+        sort={sort}
       />
-      {orders.length === 0 ? (
-        <p className="mt-8 text-sm text-muted">No paid orders yet.</p>
-      ) : (
-        <ul className="mt-8 divide-y divide-line border-y border-line">
-          {orders.map((order) => (
-            <PaidOrder key={order.id} order={order} rates={rates} />
-          ))}
-        </ul>
-      )}
     </>
   );
 }
@@ -91,17 +181,23 @@ function SalesSummary({
   live,
   test,
   exportHref,
+  status,
+  sort,
 }: {
   from: string;
   to: string;
   live: SalesTotals;
   test: SalesTotals;
   exportHref: string;
+  status: string;
+  sort: string;
 }) {
   return (
     <section className="mt-8">
       <h2 className="text-xs uppercase tracking-[0.16em] text-muted">Sales</h2>
       <form method="get" className="mt-3 grid gap-4">
+        <input type="hidden" name="status" value={status} />
+        <input type="hidden" name="sort" value={sort} />
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-sm" htmlFor="sales-from">
             From
@@ -197,18 +293,23 @@ function Totals({
   );
 }
 
-function PaidOrder({ order, rates }: { order: PrintOrder; rates: PackageRates | null }) {
+function PaidOrder({
+  order,
+  packages,
+  progress,
+}: {
+  order: PrintOrder;
+  packages: OrderPackage[];
+  progress: ReturnType<typeof fulfillmentState>;
+}) {
   const address = order.shippingAddress;
-  const packages = orderPackages(order, rates);
-  const tracking = order.packageTracking ?? [];
-  const progress = fulfillmentState(packages, tracking);
 
   return (
     <li className="py-5 text-sm leading-6">
       {isTestOrder(order) ? (
         <p className="text-xs uppercase tracking-[0.16em] text-muted">Test order</p>
       ) : null}
-      <PackageSummary order={order} packages={packages} tracking={tracking} />
+      <PackageSummary order={order} packages={packages} shipped={progress === "shipped"} />
       {progress === "shipped" ? <p className="mt-3">Shipped</p> : null}
       {progress === "partial" ? <p className="mt-3">Partly shipped</p> : null}
       {emailDeliveryProblem(order.emailNotices) === "failed" ? (
@@ -249,14 +350,16 @@ function PaidOrder({ order, rates }: { order: PrintOrder; rates: PackageRates | 
 function PackageSummary({
   order,
   packages,
-  tracking,
+  shipped,
 }: {
   order: PrintOrder;
   packages: OrderPackage[];
-  tracking: PrintOrder["packageTracking"];
+  shipped: boolean;
 }) {
   const titles = [...new Set(packages.flatMap((item) => item.lines.map((line) => line.artworkTitle)))];
-  const groups = packageGroups(packages, tracking ?? []);
+  const groups = shipped
+    ? { pack: [], hold: [], shipped: packages }
+    : packageGroups(packages, order.packageTracking ?? []);
   const numbers = new Map(packages.map((item, index) => [item.id, index + 1]));
   const taxCents = orderTaxCents(order);
 
