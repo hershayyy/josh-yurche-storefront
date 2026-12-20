@@ -86,9 +86,9 @@ export function CommissionForm() {
         />
       </Field>
 
-      <h2 className="pt-3 text-xs uppercase tracking-[0.16em] text-muted">
+      <h3 className="pt-3 text-xs uppercase tracking-[0.16em] text-muted">
         Optional details
-      </h2>
+      </h3>
 
       <Field id="commission-size" label="Size" optional>
         <input

@@ -61,7 +61,7 @@ async function ConfirmedDetails({ searchParams }: ConfirmedPageProps) {
           Order number <span className="break-all">{order.id}</span>
         </p>
         <Link
-          href="/gallery"
+          href="/#gallery"
           className="mt-6 inline-flex min-h-11 items-center underline underline-offset-4"
         >
           Continue shopping

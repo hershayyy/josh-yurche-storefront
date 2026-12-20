@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { primaryNav } from "@/lib/navigation";
 
 export function SiteFooter() {
@@ -8,13 +7,13 @@ export function SiteFooter() {
         <p>Josh Yurche</p>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-4 gap-y-2">
           {primaryNav.map((item) => (
-            <Link
+            <a
               key={item.href}
               href={item.href}
               className="underline-offset-4 hover:underline"
             >
               {item.label}
-            </Link>
+            </a>
           ))}
         </nav>
       </div>

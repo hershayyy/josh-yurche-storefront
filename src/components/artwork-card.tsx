@@ -35,7 +35,7 @@ export function ArtworkCard({
           placeholder="Progress photo"
           sizes={
             compact
-              ? "(max-width: 640px) 45vw, 240px"
+              ? "(max-width: 639px) 45vw, (max-width: 1023px) 30vw, 300px"
               : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 320px"
           }
         />
