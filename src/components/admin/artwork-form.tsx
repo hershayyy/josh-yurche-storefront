@@ -31,14 +31,12 @@ const OFFERINGS: ArtworkAvailability[] = [
 type ArtworkFormProps = {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   artwork?: Artwork;
-  featured?: boolean;
   submitLabel: string;
 };
 
 export function ArtworkForm({
   action,
   artwork,
-  featured = false,
   submitLabel,
 }: ArtworkFormProps) {
   const [state, formAction, pending] = useActionState(action, null);
@@ -119,8 +117,7 @@ export function ArtworkForm({
         </div>
         <span className="mt-2 block text-sm leading-6 text-muted">
           Original available or Original sold can be paired with open for
-          pre-order or prints. The original status is shown first. Homepage
-          featuring is separate from this. Print sizes are edited below.
+          pre-order or prints. The original status is shown first. Print sizes are edited below.
         </span>
       </fieldset>
       {offerings.includes("original-available") ? (
@@ -185,18 +182,6 @@ export function ArtworkForm({
           </span>
         ) : null}
       </label>
-      {artwork ? (
-        <label className="flex min-h-11 items-center gap-3 text-sm" htmlFor="featured">
-          <input
-            id="featured"
-            name="featured"
-            type="checkbox"
-            defaultChecked={featured}
-            className="size-5"
-          />
-          Feature on the homepage
-        </label>
-      ) : null}
       {state?.error ? (
         <p role="alert" className="text-sm">
           {state.error}

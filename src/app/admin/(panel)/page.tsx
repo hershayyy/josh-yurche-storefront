@@ -1,22 +1,27 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { featureArtwork } from "@/app/admin/actions";
+import { moveArtwork } from "@/app/admin/actions";
 import { PageTitle } from "@/components/page-shell";
 import { availabilitySummary, formatDimensions, isTestShipWindow, statusLabel } from "@/lib/artwork";
 import { requireAdmin } from "@/lib/admin-auth";
 import { readCatalog } from "@/lib/catalog-store";
 
-export default function AdminHomePage() {
+type PaintingListProps = {
+  searchParams: Promise<{ moved?: string; orderError?: string }>;
+};
+
+export default function AdminHomePage(props: PaintingListProps) {
   return (
     <Suspense fallback={<p className="text-sm text-muted">Loading paintings…</p>}>
-      <PaintingList />
+      <PaintingList {...props} />
     </Suspense>
   );
 }
 
-async function PaintingList() {
+async function PaintingList({ searchParams }: PaintingListProps) {
   await requireAdmin();
   const catalog = await readCatalog();
+  const { moved, orderError } = await searchParams;
 
   return (
     <>
@@ -29,16 +34,22 @@ async function PaintingList() {
           Add artwork
         </Link>
       </div>
+      {catalog.artworks.length > 1 ? (
+        <p className="mt-3 text-sm text-muted">
+          Choose a position and select Move to update the public gallery order.
+        </p>
+      ) : null}
+      {orderError ? <p role="alert" className="mt-3 text-sm">{orderError}</p> : null}
       {catalog.artworks.length === 0 ? (
         <p className="mt-8 text-sm text-muted">No paintings yet.</p>
       ) : (
-        <ul className="mt-8 divide-y divide-line border-y border-line">
-          {catalog.artworks.map((artwork) => {
+        <ol className="mt-8 divide-y divide-line border-y border-line">
+          {catalog.artworks.map((artwork, index) => {
             const featured = artwork.slug === catalog.featuredSlug;
             const image = artwork.images[0];
 
             return (
-              <li key={artwork.slug} className="py-5">
+              <li key={artwork.slug} id={`artwork-${artwork.slug}`} className="scroll-mt-4 py-5">
                 <Link
                   href={`/admin/artwork/${artwork.slug}`}
                   className="flex min-h-11 gap-4"
@@ -67,7 +78,7 @@ async function PaintingList() {
                     </span>
                     <span className="mt-1 block text-sm">
                       {availabilitySummary(artwork)}
-                      {featured ? " · On the homepage" : ""}
+                      {featured ? " · Featured" : ""}
                     </span>
                     {isTestShipWindow(artwork.estimatedPrintShipping) ? (
                       <span className="mt-1 block text-sm">
@@ -76,21 +87,36 @@ async function PaintingList() {
                     ) : null}
                   </span>
                 </Link>
-                {featured ? null : (
-                  <form action={featureArtwork} className="mt-3">
+                {catalog.artworks.length > 1 ? (
+                  <form action={moveArtwork} className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                     <input type="hidden" name="slug" value={artwork.slug} />
+                    <label htmlFor={`position-${artwork.slug}`}>Gallery position</label>
+                    <select
+                      key={index}
+                      id={`position-${artwork.slug}`}
+                      name="position"
+                      aria-label={`Gallery position for ${artwork.title}`}
+                      defaultValue={index + 1}
+                      className="min-h-11 border border-line bg-background px-3"
+                    >
+                      {catalog.artworks.map((item, position) => (
+                        <option key={item.slug} value={position + 1}>{position + 1}</option>
+                      ))}
+                    </select>
                     <button
                       type="submit"
-                      className="inline-flex min-h-11 w-full items-center justify-center border border-foreground px-4 text-sm sm:w-auto"
+                      aria-label={`Move ${artwork.title}`}
+                      className="min-h-11 border border-foreground px-4"
                     >
-                      Feature on homepage
+                      Move
                     </button>
+                    {moved === artwork.slug ? <span role="status">Gallery order saved.</span> : null}
                   </form>
-                )}
+                ) : null}
               </li>
             );
           })}
-        </ul>
+        </ol>
       )}
     </>
   );

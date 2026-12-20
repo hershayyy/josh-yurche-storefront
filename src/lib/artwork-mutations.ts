@@ -202,28 +202,22 @@ export async function saveArtworkRecord(slug: string, formData: FormData) {
   await updateCatalog((catalog) => {
     const artwork = findArtwork(catalog.artworks, slug);
     applyDetails(artwork, formData);
-    const feature = formData.get("featured") === "on";
-
-    if (feature) {
-      catalog.featuredSlug = artwork.slug;
-      return;
-    }
-
-    if (catalog.featuredSlug === artwork.slug) {
-      catalog.featuredSlug =
-        catalog.artworks.find((item) => item.slug !== artwork.slug)?.slug ??
-        artwork.slug;
-    }
   });
 }
 
-export async function featureArtworkRecord(slug: string) {
+export async function moveArtworkRecord(slug: string, position: number) {
   await requireAdmin();
-  if (!isSlug(slug)) throw new AdminError("Choose a painting to feature.");
+  if (!isSlug(slug)) throw new AdminError("Choose a painting to move.");
 
   await updateCatalog((catalog) => {
-    findArtwork(catalog.artworks, slug);
-    catalog.featuredSlug = slug;
+    const artworks = catalog.artworks;
+    const artwork = findArtwork(artworks, slug);
+    if (!Number.isSafeInteger(position) || position < 1 || position > artworks.length) {
+      throw new AdminError("Choose a position in the current gallery.");
+    }
+
+    artworks.splice(artworks.indexOf(artwork), 1);
+    artworks.splice(position - 1, 0, artwork);
   });
 }
 

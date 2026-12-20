@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { signInAdmin, signOutAdmin } from "@/lib/admin-auth";
 import { AdminError } from "@/lib/admin-error";
@@ -7,10 +8,10 @@ import {
   addPrintRecord,
   createArtworkRecord,
   deleteArtworkRecord,
-  featureArtworkRecord,
   isSlug,
   makeArtworkLead,
   moveArtworkPhoto,
+  moveArtworkRecord,
   removeArtworkPhoto,
   removePrintRecord,
   saveArtworkRecord,
@@ -72,16 +73,21 @@ export async function saveArtwork(
   redirect(`/admin/artwork/${slug}?saved=1`);
 }
 
-export async function featureArtwork(formData: FormData) {
+export async function moveArtwork(formData: FormData) {
   const slug = String(formData.get("slug") ?? "");
+  const position = Number(formData.get("position"));
+  const anchor = isSlug(slug) ? `#artwork-${slug}` : "";
 
   try {
-    await featureArtworkRecord(slug);
+    await moveArtworkRecord(slug, position);
   } catch (error) {
-    redirectError(error, slug);
+    if (!(error instanceof AdminError)) throw error;
+    redirect(`/admin?orderError=${encodeURIComponent(error.message)}${anchor}`);
   }
 
-  redirect("/admin");
+  revalidatePath("/");
+  revalidatePath("/admin");
+  redirect(`/admin?moved=${encodeURIComponent(slug)}${anchor}`);
 }
 
 export async function deleteArtwork(formData: FormData) {
