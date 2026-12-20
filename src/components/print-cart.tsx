@@ -55,7 +55,7 @@ export function PrintCart({
       {lines.length === 0 && missing.length === 0 ? (
         <p className="text-sm leading-6 text-muted">
           Your cart is empty.{" "}
-          <Link href="/gallery" className="underline underline-offset-4">
+          <Link href="/#gallery" className="underline underline-offset-4">
             Gallery
           </Link>
         </p>

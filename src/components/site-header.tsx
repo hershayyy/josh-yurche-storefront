@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { CartLink } from "@/components/cart-link";
-import { NavLinks, SiteNav } from "@/components/site-nav";
+import { SiteNav } from "@/components/site-nav";
 
 export function SiteHeader() {
   return (
@@ -24,9 +24,7 @@ export function SiteHeader() {
             <CartLink />
           </Suspense>
         </div>
-        <Suspense fallback={<NavLinks pathname={null} />}>
-          <SiteNav />
-        </Suspense>
+        <SiteNav />
       </div>
     </header>
   );

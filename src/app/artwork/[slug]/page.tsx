@@ -126,7 +126,7 @@ async function ArtworkDetail({ params, searchParams }: ArtworkRouteProps) {
             <PrintDetails artwork={artwork} />
           ) : null}
           <p className="mt-12">
-            <Link href="/gallery" className="text-sm underline underline-offset-4">
+            <Link href="/#gallery" className="text-sm underline underline-offset-4">
               Gallery
             </Link>
           </p>
