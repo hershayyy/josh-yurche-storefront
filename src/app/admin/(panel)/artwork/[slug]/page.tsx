@@ -70,7 +70,6 @@ async function Editor({ params, searchParams }: EditPageProps) {
         <ArtworkForm
           action={saveArtwork.bind(null, artwork.slug)}
           artwork={artwork}
-          featured={catalog.featuredSlug === artwork.slug}
           submitLabel="Save details"
         />
       </div>
