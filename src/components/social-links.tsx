@@ -2,7 +2,7 @@ import { socialLinks } from "@/lib/site";
 
 export function SocialLinks() {
   return (
-    <nav aria-label="Social media" className="mt-12 border-t border-line pt-8">
+    <nav aria-label="Social media" className="mt-4 border-t border-line pt-3">
       <ul className="flex flex-wrap items-center gap-x-6 gap-y-1">
         {socialLinks.map((link) => (
           <li key={link.name}>

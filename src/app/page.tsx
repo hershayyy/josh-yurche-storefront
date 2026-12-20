@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ArtworkMedia } from "@/components/artwork-media";
 import { CommissionForm } from "@/components/commission-form";
-import { SocialLinks } from "@/components/social-links";
 import { artistBiography, artistPortrait } from "@/lib/site";
 import { ArtworkCard } from "@/components/artwork-card";
 import { FeaturedPainting } from "@/components/featured-painting";
@@ -86,7 +85,6 @@ async function HomeContent() {
             <p className="max-w-prose whitespace-pre-wrap text-base leading-7">
               {artistBiography.trim()}
             </p>
-            <SocialLinks />
           </div>
         </div>
       </section>
